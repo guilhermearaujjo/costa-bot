@@ -57,44 +57,78 @@ const PAGINA = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Conectar WhatsApp</title>
+<title>Conectar WhatsApp · Costa &amp; Montenegro</title>
 <style>
-  :root { color-scheme: light; }
+  :root {
+    color-scheme: light;
+    --marinho: #000066;
+    --marinho-claro: #444477;
+    --tinta: #16193a;
+    --suave: #5b6470;
+    --borda: #e3e6ea;
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #f4f5f7; padding: 24px;
+    padding: 24px;
+    background: linear-gradient(160deg, var(--marinho-claro) 0%, #262663 38%, var(--marinho) 100%);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: #1a1d21;
+    color: var(--tinta);
   }
   .cartao {
-    background: #fff; border-radius: 16px; padding: 32px; max-width: 460px; width: 100%;
-    box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.06); text-align: center;
+    background: #fff; border-radius: 18px; padding: 34px 32px 30px; max-width: 470px; width: 100%;
+    box-shadow: 0 18px 50px rgba(0,0,8,.32); text-align: center;
   }
-  h1 { font-size: 21px; margin: 0 0 6px; }
-  .sub { color: #5b6470; font-size: 14px; margin: 0 0 24px; line-height: 1.5; }
+  .marca { margin-bottom: 22px; }
+  .marca img { width: 230px; max-width: 72%; height: auto; display: block; margin: 0 auto; }
+  .faixa {
+    display: inline-block; margin-top: 14px; padding: 5px 13px; border-radius: 999px;
+    background: rgba(0,0,102,.07); color: var(--marinho);
+    font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  }
+  h1 { font-size: 21px; margin: 0 0 6px; color: var(--marinho); }
+  .sub { color: var(--suave); font-size: 14px; margin: 0 0 22px; line-height: 1.5; }
   .moldura {
-    width: 288px; height: 288px; margin: 0 auto; border: 1px solid #e3e6ea; border-radius: 12px;
+    width: 288px; height: 288px; margin: 0 auto; border: 1px solid var(--borda); border-radius: 14px;
     display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden;
   }
   .moldura img { width: 100%; height: 100%; image-rendering: pixelated; }
-  ol { text-align: left; color: #3d4752; font-size: 14px; line-height: 1.7; margin: 24px 0 0; padding-left: 22px; }
-  .estado { margin-top: 20px; font-size: 14px; color: #5b6470; min-height: 20px; }
-  .ok { text-align: center; }
-  .ok .tique { font-size: 52px; line-height: 1; }
-  .ok h1 { color: #1b7f3b; margin-top: 12px; }
+  ol {
+    text-align: left; color: #3d4752; font-size: 14px; line-height: 1.75;
+    margin: 24px auto 0; padding-left: 22px; max-width: 300px;
+  }
+  ol b { color: var(--marinho); }
+  .estado { margin-top: 20px; font-size: 14px; color: var(--suave); min-height: 20px; }
+  .rodape {
+    margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--borda);
+    font-size: 11.5px; color: #9aa3ad; letter-spacing: .02em;
+  }
+  .ok .tique {
+    width: 66px; height: 66px; margin: 6px auto 0; border-radius: 50%;
+    background: #e8f5ec; color: #1b7f3b; font-size: 34px; line-height: 66px;
+  }
+  .ok h1 { color: #1b7f3b; margin-top: 16px; }
   .giro {
-    width: 26px; height: 26px; border: 3px solid #e3e6ea; border-top-color: #9aa3ad;
+    width: 26px; height: 26px; border: 3px solid var(--borda); border-top-color: var(--marinho-claro);
     border-radius: 50%; animation: girar .9s linear infinite;
   }
   @keyframes girar { to { transform: rotate(360deg); } }
-  .erro { color: #b4232a; font-size: 14px; margin-top: 16px; }
+  .erro { color: #b4232a; }
+  @media (max-width: 420px) {
+    .cartao { padding: 26px 20px 24px; }
+    .moldura { width: 100%; height: auto; aspect-ratio: 1; }
+  }
 </style>
 </head>
 <body>
   <div class="cartao" id="cartao">
+    <div class="marca">
+      <img src="https://costaemontenegro.com.br/assets/core/publica/imagens/3JUm1qUFbsFswmAT.png"
+           alt="Costa &amp; Montenegro International Group">
+      <div class="faixa">Atendimento automático</div>
+    </div>
     <h1>Conectar WhatsApp</h1>
-    <p class="sub">Leia o código abaixo com o celular que vai atender.<br>Ele se renova sozinho — não precisa ter pressa.</p>
+    <p class="sub">Leia o código abaixo com o celular que vai atender.</p>
     <div class="moldura" id="moldura"><div class="giro"></div></div>
     <ol>
       <li>Abra o <b>WhatsApp</b> no celular</li>
@@ -103,6 +137,7 @@ const PAGINA = `<!doctype html>
       <li>Aponte a câmera para este código</li>
     </ol>
     <div class="estado" id="estado">Buscando código…</div>
+    <div class="rodape">Costa &amp; Montenegro · atendimento automático por NTF Digital</div>
   </div>
 
 <script>
@@ -114,9 +149,13 @@ let parado = false;
 function conectado() {
   parado = true;
   document.getElementById('cartao').innerHTML =
-    '<div class="ok"><div class="tique">✅</div>' +
+    '<div class="marca">' +
+    '<img src="https://costaemontenegro.com.br/assets/core/publica/imagens/3JUm1qUFbsFswmAT.png" alt="Costa &amp; Montenegro">' +
+    '<div class="faixa">Atendimento automático</div></div>' +
+    '<div class="ok"><div class="tique">✓</div>' +
     '<h1>Conectado!</h1>' +
-    '<p class="sub">O WhatsApp já está ligado ao atendimento.<br>Pode fechar esta página.</p></div>';
+    '<p class="sub">O WhatsApp já está ligado ao atendimento.<br>Pode fechar esta página.</p></div>' +
+    '<div class="rodape">Costa &amp; Montenegro · atendimento automático por NTF Digital</div>';
 }
 
 async function atualizar() {
