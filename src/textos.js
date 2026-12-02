@@ -1,41 +1,45 @@
 // Todas as mensagens que o bot pode enviar ficam neste arquivo.
 // E aqui que o Anderson e a Eliana revisam. Nenhum texto fica solto no codigo.
 //
-// Marcadores disponiveis: {{minimo}}, {{link11}}, {{link74}}
+// Marcadores: {{minimo}}, {{quantidade}}, {{link11}}, {{link74}}
 
 export const textos = {
+  // Primeiro contato quando a pessoa nao disse a quantidade.
+  // O minimo vai logo de cara: quem precisa de pouco descobre na primeira
+  // linha, em vez de gastar tres mensagens para chegar na mesma conclusao.
   saudacao:
-    'Olá! Aqui é a Costa & Montenegro. 👋\n\n' +
-    'Para agilizar o seu atendimento, me diga o que você procura:\n\n' +
-    '*1* - Cola hot melt granulada\n' +
-    '*2* - Bastão de cola quente\n' +
-    '*3* - Outro assunto\n\n' +
-    'É só responder com o número.',
+    'Olá! Aqui é a Costa & Montenegro 👋\n\n' +
+    'Trabalhamos com cola hot melt para indústria, *a partir de {{minimo}} kg*.\n\n' +
+    'Qual a quantidade aproximada que você precisa, em kg?\n\n' +
+    '_Se for sobre outro assunto, responda *9*._',
 
+  // Ja estamos em conversa e falta so o numero.
   perguntaQuantidade:
-    'Perfeito! Qual a quantidade aproximada que você precisa, em *kg*?\n\n' +
+    'Qual a quantidade aproximada que você precisa, em *kg*?\n\n' +
     'Pode responder só com o número. Ex.: 50',
 
   naoEntendiQuantidade:
     'Desculpe, não consegui entender a quantidade. 🙈\n\n' +
-    'Pode me informar só o número em kg? Ex.: 50',
+    'Pode me dizer só o número em kg? Ex.: 50',
+
+  // So perguntamos o produto quando o pedido fica abaixo do minimo,
+  // porque e o unico caso em que a resposta muda o que o bot faz.
+  perguntaProduto:
+    'Entendi! Para {{quantidade}} kg, o caminho mais rápido é a nossa loja.\n\n' +
+    'Você precisa em *bastão* ou *granulado*?',
 
   leadQualificado:
-    'Obrigado! Já anotei o seu pedido. ✅\n\n' +
+    'Perfeito, já anotei o seu pedido. ✅\n\n' +
     'Um de nossos atendentes vai falar com você aqui mesmo, em instantes.',
 
-  // Bastao abaixo do minimo: existe anuncio pronto no Mercado Livre.
   bastaoAbaixoDoMinimo:
-    'Obrigado pelo contato! Para essa quantidade, o caminho mais rápido é pela nossa loja, ' +
-    'com compra imediata e envio para todo o Brasil:\n\n' +
+    'Para essa quantidade, compra direto pela nossa loja, com envio para todo o Brasil:\n\n' +
     '🔸 Bastão 11mm (mais comum, pistolas industriais):\n{{link11}}\n\n' +
     '🔸 Bastão 7,4mm (pistolas menores):\n{{link74}}\n\n' +
-    'A medida certa é a que encaixa na sua pistola. Se precisar de um volume maior, ' +
-    'é só chamar por aqui. 😉',
+    'A medida certa é a que encaixa na sua pistola. Precisando de volume maior, é só chamar aqui. 😉',
 
-  // Granulado abaixo do minimo: nao temos anuncio, entao vai para atendimento.
   granuladoAbaixoDoMinimo:
-    'Obrigado pelo contato! O granulado nós fornecemos a partir de {{minimo}} kg. 🙂\n\n' +
+    'O granulado nós fornecemos a partir de {{minimo}} kg. 🙂\n\n' +
     'Vou passar você para um de nossos atendentes para ver a melhor opção no seu caso. ' +
     'É só aguardar um instante.',
 
@@ -43,13 +47,13 @@ export const textos = {
     'Certo! Aguarde um instante, por favor. ' +
     'Um de nossos atendentes vai te responder aqui mesmo. 🙂',
 
-  naoEntendiMenu:
-    'Desculpe, não entendi. 🙈\n\n' +
-    'Responda com *1* para cola granulada, *2* para bastão, ou *3* para outro assunto.',
-
-  desistoVaiProHumano:
-    'Sem problema! Vou passar você para um de nossos atendentes. ' +
-    'É só aguardar um instante. 🙂',
+  // Saida definitiva. Em vez de ficar repetindo "nao entendi", o bot
+  // entrega as duas informacoes que importam e passa para humano.
+  // Esta mensagem sempre encerra: nunca entra em loop.
+  fallback:
+    'Para não te fazer perder tempo: trabalhamos com cola hot melt para indústria ' +
+    '*a partir de {{minimo}} kg*, e também vendemos quantidades menores pela nossa loja online.\n\n' +
+    'Vou te passar para um de nossos atendentes agora, que ele resolve melhor do que eu. 🙂',
 };
 
 export function montar(modelo, variaveis = {}) {

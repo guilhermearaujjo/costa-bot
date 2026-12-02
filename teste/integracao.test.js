@@ -202,34 +202,50 @@ async function principal() {
 
   console.log('\n-- fluxo completo, contato novo --');
 
-  await teste('"oi" recebe o menu', async () => {
+  await teste('"oi" recebe a saudacao com o minimo e a pergunta', async () => {
     await enviarWebhook({ telefone: NOVO, texto: 'oi' });
     await esperarEnvio(NOVO, 1);
     const [msg] = enviadasPara(NOVO);
     assert.ok(msg, 'nenhuma mensagem enviada');
-    assert.match(msg.texto, /Cola hot melt/);
+    assert.match(msg.texto, /25 kg/);
+    assert.match(msg.texto, /quantidade/i);
+    assert.ok(!msg.texto.includes(L11), 'nao pode mandar link na saudacao');
   });
 
-  await teste('"1" pergunta a quantidade e NAO manda link', async () => {
-    await enviarWebhook({ telefone: NOVO, texto: '1' });
-    await esperarEnvio(NOVO, 2);
-    const msgs = enviadasPara(NOVO);
-    assert.equal(msgs.length, 2);
-    assert.match(msgs[1].texto, /quantidade/i);
-    assert.ok(!msgs[1].texto.includes(L11), 'nao pode mandar link aqui');
-  });
-
-  await teste('quantidade acima do minimo vira lead', async () => {
+  await teste('responde a quantidade e vira lead', async () => {
     await enviarWebhook({ telefone: NOVO, texto: '200' });
-    await esperarEnvio(NOVO, 3);
-    const msgs = enviadasPara(NOVO);
-    assert.match(msgs[2].texto, /atendente/i);
+    await esperarEnvio(NOVO, 2);
+    assert.match(enviadasPara(NOVO)[1].texto, /atendente/i);
   });
 
   await teste('depois de encerrado o bot nao fala mais', async () => {
     await enviarWebhook({ telefone: NOVO, texto: 'oi de novo' });
     await dormir(500);
-    assert.equal(enviadasPara(NOVO).length, 3);
+    assert.equal(enviadasPara(NOVO).length, 2);
+  });
+
+  await teste('volume alto na primeira frase resolve em UMA mensagem', async () => {
+    const DIRETO = '5511900000020';
+    await enviarWebhook({ telefone: DIRETO, texto: 'bom dia, preciso de 400 kg de cola por mes' });
+    await esperarEnvio(DIRETO, 1);
+    const msgs = enviadasPara(DIRETO);
+    assert.equal(msgs.length, 1, 'gastou mais de uma mensagem');
+    assert.match(msgs[0].texto, /atendente/i);
+  });
+
+  await teste('saida definitiva depois de duas incompreensoes', async () => {
+    const PERDIDO = '5511900000021';
+    await enviarWebhook({ telefone: PERDIDO, texto: 'oi' });
+    await esperarEnvio(PERDIDO, 1);
+    await enviarWebhook({ telefone: PERDIDO, texto: 'depende' });
+    await esperarEnvio(PERDIDO, 2);
+    await enviarWebhook({ telefone: PERDIDO, texto: 'sei la' });
+    await esperarEnvio(PERDIDO, 3);
+    const msgs = enviadasPara(PERDIDO);
+    assert.match(msgs[2].texto, /atendente/i, 'nao entregou para humano');
+    await enviarWebhook({ telefone: PERDIDO, texto: 'ainda ta ai?' });
+    await dormir(600);
+    assert.equal(enviadasPara(PERDIDO).length, 3, 'continuou falando depois do fallback');
   });
 
   console.log('\n-- abaixo do minimo --');
@@ -254,7 +270,7 @@ async function principal() {
 
   console.log('\n-- trava 3: a Eliana assume --');
 
-  await teste('contato novo recebe o menu', async () => {
+  await teste('contato novo recebe a saudacao', async () => {
     await enviarWebhook({ telefone: HANDOFF, texto: 'bom dia' });
     await esperarEnvio(HANDOFF, 1);
     assert.equal(enviadasPara(HANDOFF).length, 1);
@@ -268,7 +284,7 @@ async function principal() {
       fromMe: true,
       messageId: 'HUMANO_1',
     });
-    await enviarWebhook({ telefone: HANDOFF, texto: '1' });
+    await enviarWebhook({ telefone: HANDOFF, texto: '100' });
     await dormir(600);
     assert.equal(enviadasPara(HANDOFF).length, 1, 'o bot falou depois do humano');
   });
@@ -281,7 +297,7 @@ async function principal() {
 
     // a Evolution devolve a mensagem do proprio bot como fromMe
     await enviarWebhook({ telefone: ECO, texto: 'menu', fromMe: true, messageId: idDoBot });
-    await enviarWebhook({ telefone: ECO, texto: '1' });
+    await enviarWebhook({ telefone: ECO, texto: '100' });
     await esperarEnvio(ECO, 2);
     assert.equal(enviadasPara(ECO).length, 2, 'o bot se calou por engano');
   });

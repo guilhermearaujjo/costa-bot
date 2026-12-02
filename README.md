@@ -6,11 +6,13 @@ Sem LLM: é uma máquina de estados com menu numérico e palavras-chave. Respost
 ## O que ele faz
 
 - Só age em **conversa nova**. Quem já era contato antes da instalação nunca recebe mensagem.
-- Pergunta o que a pessoa precisa: **1** granulada, **2** bastão, **3** outro assunto.
-- **Acima do mínimo** (qualquer produto) → confirma e avisa que um atendente vai falar. Lead registrado.
-- **Bastão abaixo do mínimo** → manda os dois anúncios do Mercado Livre (11mm e 7,4mm) e encerra.
-- **Granulado abaixo do mínimo** → não existe anúncio de granulado, então vai para atendimento humano. O bot nunca manda link de bastão para quem pediu granulado.
-- **Outro assunto** → pede para aguardar e encerra.
+- O filtro é a **quantidade**, não o produto. A saudação já diz o mínimo e pergunta quantos kg.
+- **Acima do mínimo** → confirma e avisa que um atendente vai falar. Lead registrado. Se a quantidade veio na primeira frase, isso acontece em **uma única mensagem**.
+- **Abaixo do mínimo** → aí sim pergunta o produto, porque só nesse caso importa:
+  - **bastão** → manda os dois anúncios do Mercado Livre (11mm e 7,4mm) e encerra;
+  - **granulado** → não existe anúncio, então vai para atendimento. O bot nunca manda link de bastão para quem pediu granulado.
+- **Outro assunto**, ou quem pede atendente → passa para humano direto.
+- **Quando não entende** → repergunta uma vez. Na segunda, manda a *saída definitiva*: informa o mínimo, cita a loja e entrega para humano. Nunca repete "não entendi" nem entra em loop. Nenhuma conversa passa de 4 mensagens do bot.
 - **Assim que a Eliana responde**, o bot se cala naquele contato para sempre.
 - Tudo registrado por número de telefone.
 

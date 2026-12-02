@@ -215,6 +215,7 @@ async function tratarEvento(corpo) {
     estado: contato.estado,
     tentativas: contato.tentativas,
     interesse: contato.interesse,
+    quantidadeKg: contato.quantidade_kg === null ? null : Number(contato.quantidade_kg),
     texto: msg.texto,
     minimoKg: config.minimoKg,
     linkBastao11: config.linkBastao11,
@@ -244,6 +245,7 @@ async function tratarEvento(corpo) {
     estado: decisao.estado,
     tentativas: decisao.tentativas,
     interesse: decisao.interesse,
+    quantidade_kg: decisao.quantidadeKg ?? null,
     ultima_saudacao_em: contato.ultima_saudacao_em || new Date(),
   });
 

@@ -37,6 +37,7 @@ create table if not exists leads (
 create index if not exists leads_criado_em_idx on leads (criado_em desc);
 
 alter table contatos add column if not exists lid text;
+alter table contatos add column if not exists quantidade_kg numeric;
 create index if not exists contatos_lid_idx on contatos (lid);
 
 -- Identificadores congelados na instalacao: tudo que ja era conversa antes do bot.
@@ -107,6 +108,7 @@ export async function atualizarContato(telefone, campos) {
     'estado',
     'tentativas',
     'interesse',
+    'quantidade_kg',
     'ultima_saudacao_em',
   ];
   const entradas = Object.entries(campos).filter(([k]) => permitidos.includes(k));
