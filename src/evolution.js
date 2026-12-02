@@ -61,17 +61,39 @@ export async function mostrarDigitando(telefone, duracaoMs) {
   }
 }
 
+// Converte um endereco do WhatsApp num identificador prefixado.
+// O WhatsApp usa dois enderecos para a mesma pessoa:
+//   5515999998888@s.whatsapp.net -> "pn:5515999998888"
+//   116097260990691@lid          -> "lid:116097260990691"
+// Grupos, listas e status nao viram identificador.
+export function identificador(jid) {
+  if (typeof jid !== 'string' || !jid.includes('@')) return null;
+  const [bruto, dominio] = jid.split('@');
+  const digitos = bruto.split(':')[0].replace(/\D/g, '');
+  if (!digitos || digitos === '0') return null;
+  if (dominio === 's.whatsapp.net') return `pn:${digitos}`;
+  if (dominio === 'lid') return `lid:${digitos}`;
+  return null; // g.us, broadcast, newsletter
+}
+
 // Lista todos os chats da instancia. Usado uma unica vez, na instalacao,
 // para congelar quem ja era contato antes do bot existir.
+//
+// ATENCAO: hoje o WhatsApp devolve esses chats como @lid, sem o telefone.
+// Por isso congelamos o identificador que vier, seja pn ou lid, e na hora
+// da mensagem conferimos os dois.
 export async function listarChats() {
   const dados = await chamar(`/chat/findChats/${INSTANCIA}`, { corpo: {} });
   const lista = Array.isArray(dados) ? dados : dados?.chats || [];
-  return lista
-    .map((c) => c?.remoteJid || c?.id || c?.jid)
-    .filter((jid) => typeof jid === 'string')
-    .filter((jid) => jid.endsWith('@s.whatsapp.net'))
-    .map((jid) => jid.split('@')[0].replace(/\D/g, ''))
-    .filter(Boolean);
+
+  const ids = new Set();
+  for (const c of lista) {
+    for (const campo of [c?.remoteJid, c?.id, c?.jid, c?.lastMessage?.key?.remoteJid, c?.lastMessage?.key?.remoteJidAlt]) {
+      const id = identificador(campo);
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
 }
 
 export async function estadoDaConexao() {

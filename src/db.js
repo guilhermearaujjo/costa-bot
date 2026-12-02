@@ -13,6 +13,7 @@ export const pool = new pg.Pool({
 const SCHEMA = `
 create table if not exists contatos (
   telefone              text primary key,
+  lid                   text,
   nome                  text,
   pre_existente         boolean     not null default false,
   atendimento_humano    boolean     not null default false,
@@ -34,6 +35,20 @@ create table if not exists leads (
   criado_em     timestamptz not null default now()
 );
 create index if not exists leads_criado_em_idx on leads (criado_em desc);
+
+alter table contatos add column if not exists lid text;
+create index if not exists contatos_lid_idx on contatos (lid);
+
+-- Identificadores congelados na instalacao: tudo que ja era conversa antes do bot.
+-- Guarda com prefixo porque o WhatsApp hoje usa dois enderecos para a mesma pessoa:
+--   pn:5515999998888   (numero de telefone)
+--   lid:116097260990691 (identificador novo, que NAO e o telefone)
+-- A lista de chats so devolve lid, e a mensagem que chega traz os dois.
+-- Por isso guardamos e conferimos os dois.
+create table if not exists contatos_congelados (
+  identificador text primary key,
+  criado_em     timestamptz not null default now()
+);
 
 -- IDs das mensagens que o proprio bot enviou.
 -- Serve para distinguir "o bot falou" de "a Eliana falou".
@@ -69,15 +84,16 @@ export async function buscarContato(telefone) {
   return rows[0] || null;
 }
 
-export async function criarContatoSeNovo(telefone, nome, preExistente = false) {
+export async function criarContatoSeNovo(telefone, nome, lid = null) {
   const { rows } = await pool.query(
-    `insert into contatos (telefone, nome, pre_existente)
+    `insert into contatos (telefone, nome, lid)
      values ($1, $2, $3)
      on conflict (telefone) do update
        set nome = coalesce(excluded.nome, contatos.nome),
+           lid  = coalesce(excluded.lid,  contatos.lid),
            ultima_interacao_em = now()
      returning *`,
-    [telefone, nome || null, preExistente],
+    [telefone, nome || null, lid],
   );
   return rows[0];
 }
@@ -85,6 +101,7 @@ export async function criarContatoSeNovo(telefone, nome, preExistente = false) {
 export async function atualizarContato(telefone, campos) {
   const permitidos = [
     'nome',
+    'lid',
     'pre_existente',
     'atendimento_humano',
     'estado',
@@ -104,17 +121,34 @@ export async function atualizarContato(telefone, campos) {
   );
 }
 
-// Marca em lote os contatos que ja existiam antes da instalacao.
-// Esses nunca recebem mensagem do bot.
-export async function marcarPreExistentes(telefones) {
-  if (!telefones.length) return 0;
+// Congela em lote tudo que ja era conversa antes da instalacao.
+// Recebe identificadores ja prefixados ("pn:..." ou "lid:...").
+export async function congelarIdentificadores(identificadores) {
+  if (!identificadores.length) return 0;
   const { rowCount } = await pool.query(
-    `insert into contatos (telefone, pre_existente, estado)
-     select unnest($1::text[]), true, 'ignorado'
-     on conflict (telefone) do update set pre_existente = true`,
-    [telefones],
+    `insert into contatos_congelados (identificador)
+     select unnest($1::text[])
+     on conflict (identificador) do nothing`,
+    [identificadores],
   );
   return rowCount;
+}
+
+// Uma pessoa chega com dois enderecos possiveis. Se QUALQUER um estiver
+// congelado, o bot nao fala. Conferir so um deles deixaria passar.
+export async function estaCongelado(identificadores) {
+  const ids = identificadores.filter(Boolean);
+  if (!ids.length) return false;
+  const { rowCount } = await pool.query(
+    'select 1 from contatos_congelados where identificador = any($1::text[]) limit 1',
+    [ids],
+  );
+  return rowCount > 0;
+}
+
+export async function totalCongelados() {
+  const { rows } = await pool.query('select count(*)::int as n from contatos_congelados');
+  return rows[0]?.n ?? 0;
 }
 
 // --- mensagens enviadas pelo bot --------------------------------

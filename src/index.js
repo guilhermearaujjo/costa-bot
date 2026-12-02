@@ -14,7 +14,9 @@ import {
   buscarContato,
   criarContatoSeNovo,
   atualizarContato,
-  marcarPreExistentes,
+  congelarIdentificadores,
+  estaCongelado,
+  totalCongelados,
   registrarMensagemDoBot,
   foiOBot,
   registrarLead,
@@ -22,7 +24,13 @@ import {
   listarLeads,
   resumoEventos,
 } from './db.js';
-import { enviarTexto, mostrarDigitando, listarChats, estadoDaConexao } from './evolution.js';
+import {
+  enviarTexto,
+  mostrarDigitando,
+  listarChats,
+  estadoDaConexao,
+  identificador,
+} from './evolution.js';
 import { processar, ESTADOS } from './fluxo.js';
 
 const app = express();
@@ -43,19 +51,35 @@ function soNumeros(valor) {
   return String(valor || '').replace(/\D/g, '');
 }
 
-// Extrai telefone, texto e metadados do evento da Evolution.
-// Devolve null quando o evento nao interessa (grupo, status, sem texto).
+// Extrai identidade, texto e metadados do evento da Evolution.
+// Devolve null quando o evento nao interessa (grupo, status, sem identidade).
+//
+// O WhatsApp migrou para LID: a mensagem chega com
+//   key.remoteJid    = 116097260990691@lid           (nao e telefone)
+//   key.remoteJidAlt = 5515996782039@s.whatsapp.net  (o telefone)
+// Os dois precisam ser lidos: o telefone para registrar e responder,
+// o lid porque e so ele que aparece na lista de chats antigos.
 function interpretarEvento(corpo) {
   const dados = corpo?.data;
   if (!dados) return null;
 
-  const jid = dados?.key?.remoteJid;
-  if (typeof jid !== 'string') return null;
+  const chave = dados.key || {};
+  const brutos = [chave.remoteJid, chave.remoteJidAlt, chave.senderPn].filter(
+    (x) => typeof x === 'string',
+  );
+  if (!brutos.length) return null;
 
-  // Grupos, listas de transmissao e status nao entram no fluxo.
-  if (!jid.endsWith('@s.whatsapp.net')) return null;
+  // Grupos, listas e status ficam de fora.
+  if (brutos.some((j) => /@(g\.us|broadcast|newsletter)$/.test(j))) return null;
 
-  const telefone = soNumeros(jid.split('@')[0]);
+  const ids = brutos.map(identificador).filter(Boolean);
+  if (!ids.length) return null;
+
+  const idTelefone = ids.find((i) => i.startsWith('pn:')) || null;
+  const idLid = ids.find((i) => i.startsWith('lid:')) || null;
+
+  // Identidade do contato: o telefone quando existe, senao o lid.
+  const telefone = idTelefone ? idTelefone.slice(3) : idLid;
   if (!telefone) return null;
 
   const m = dados.message || {};
@@ -70,9 +94,11 @@ function interpretarEvento(corpo) {
 
   return {
     telefone,
+    lid: idLid ? idLid.slice(4) : null,
+    identificadores: ids, // ["pn:5515...", "lid:1160..."]
     texto: String(texto || '').trim(),
-    fromMe: !!dados?.key?.fromMe,
-    messageId: dados?.key?.id || null,
+    fromMe: !!chave.fromMe,
+    messageId: chave.id || null,
     nome: dados?.pushName || null,
   };
 }
@@ -125,7 +151,7 @@ async function tratarEvento(corpo) {
     if (nossa) return; // foi o proprio bot, nao e handoff
 
     // Foi gente de verdade respondendo. O bot some desse contato.
-    await criarContatoSeNovo(msg.telefone, null);
+    await criarContatoSeNovo(msg.telefone, null, msg.lid);
     await atualizarContato(msg.telefone, {
       atendimento_humano: true,
       estado: ESTADOS.ENCERRADO,
@@ -155,10 +181,10 @@ async function tratarEvento(corpo) {
     return;
   }
 
-  const contato = await criarContatoSeNovo(msg.telefone, msg.nome);
-
-  // Trava 1: contato que ja existia antes do bot.
-  if (contato.pre_existente) {
+  // Trava 1: conversa que ja existia antes do bot.
+  // Confere os DOIS enderecos da pessoa (telefone e lid), porque a lista de
+  // chats antigos so traz o lid e a mensagem pode chegar por qualquer um deles.
+  if (await estaCongelado(msg.identificadores)) {
     await registrarEvento({
       telefone: msg.telefone,
       fromMe: false,
@@ -169,6 +195,8 @@ async function tratarEvento(corpo) {
     });
     return;
   }
+
+  const contato = await criarContatoSeNovo(msg.telefone, msg.nome, msg.lid);
 
   // Trava 2: humano ja assumiu.
   if (contato.atendimento_humano) {
@@ -256,13 +284,32 @@ app.get('/saude', async (_req, res) => {
 // RODAR UMA VEZ, logo depois de conectar o numero e ANTES de sair do modo mudo.
 app.post('/admin/congelar-antigos', exigirAdmin, async (_req, res) => {
   try {
-    const telefones = await listarChats();
-    const total = await marcarPreExistentes(telefones);
-    console.log(`[bootstrap] ${telefones.length} chats existentes congelados`);
-    res.json({ ok: true, chatsEncontrados: telefones.length, linhasGravadas: total });
+    const ids = await listarChats();
+    const gravados = await congelarIdentificadores(ids);
+    const total = await totalCongelados();
+    console.log(`[bootstrap] ${ids.length} identificadores encontrados, ${total} congelados no total`);
+    res.json({
+      ok: true,
+      encontrados: ids.length,
+      novos: gravados,
+      totalCongelado: total,
+      porTipo: {
+        telefone: ids.filter((i) => i.startsWith('pn:')).length,
+        lid: ids.filter((i) => i.startsWith('lid:')).length,
+      },
+    });
   } catch (erro) {
     res.status(500).json({ ok: false, erro: erro.message });
   }
+});
+
+// Confere se um contato especifico esta congelado. Util para validar a trava
+// sem precisar mandar mensagem de verdade.
+app.get('/admin/checar', exigirAdmin, async (req, res) => {
+  const alvo = String(req.query.numero || '').replace(/\D/g, '');
+  if (!alvo) return res.status(400).json({ erro: 'use ?numero=5515999998888' });
+  const ids = [`pn:${alvo}`, `lid:${alvo}`];
+  res.json({ numero: alvo, congelado: await estaCongelado(ids) });
 });
 
 app.get('/admin/conexao', exigirAdmin, async (_req, res) => {

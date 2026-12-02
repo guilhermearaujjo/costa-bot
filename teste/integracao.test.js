@@ -56,9 +56,7 @@ const evolucaoFalsa = http.createServer((req, res) => {
     }
     if (req.url.startsWith('/chat/sendPresence')) return res.end(JSON.stringify({ ok: true }));
     if (req.url.startsWith('/chat/findChats')) {
-      return res.end(
-        JSON.stringify(chatsExistentes.map((t) => ({ remoteJid: `${t}@s.whatsapp.net` }))),
-      );
+      return res.end(JSON.stringify(chatsExistentes.map((jid) => ({ remoteJid: jid }))));
     }
     if (req.url.startsWith('/instance/connectionState')) {
       return res.end(JSON.stringify({ state: 'open' }));
@@ -70,15 +68,19 @@ const evolucaoFalsa = http.createServer((req, res) => {
 
 // --- helpers ---------------------------------------------------
 
-async function enviarWebhook({ telefone, texto, fromMe = false, messageId, jid }) {
+async function enviarWebhook({ telefone, texto, fromMe = false, messageId, jid, lid, soLid = false }) {
+  const key = {
+    remoteJid: jid || (lid ? `${lid}@lid` : `${telefone}@s.whatsapp.net`),
+    fromMe,
+    id: messageId || `MSG_${Math.random().toString(36).slice(2)}`,
+  };
+  // Como o WhatsApp entrega hoje: lid no remoteJid e o telefone no remoteJidAlt.
+  if (lid && !soLid) key.remoteJidAlt = `${telefone}@s.whatsapp.net`;
+
   const corpo = {
     event: 'messages.upsert',
     data: {
-      key: {
-        remoteJid: jid || `${telefone}@s.whatsapp.net`,
-        fromMe,
-        id: messageId || `MSG_${Math.random().toString(36).slice(2)}`,
-      },
+      key,
       pushName: 'Cliente Teste',
       message: { conversation: texto },
     },
@@ -164,7 +166,7 @@ async function principal() {
   const PEQUENO = '5511900000003';
   const HANDOFF = '5511900000004';
 
-  chatsExistentes = [ANTIGO];
+  chatsExistentes = [`${ANTIGO}@s.whatsapp.net`];
 
   await subirBot('ativo');
 
@@ -177,7 +179,7 @@ async function principal() {
     );
     const dados = await r.json();
     assert.equal(dados.ok, true);
-    assert.equal(dados.chatsEncontrados, 1);
+    assert.equal(dados.encontrados, 1);
   });
 
   await teste('contato antigo escreve e NAO recebe resposta', async () => {
@@ -282,6 +284,53 @@ async function principal() {
     await enviarWebhook({ telefone: ECO, texto: '1' });
     await esperarEnvio(ECO, 2);
     assert.equal(enviadasPara(ECO).length, 2, 'o bot se calou por engano');
+  });
+
+  console.log('\n-- LID: o endereco novo do WhatsApp --');
+
+  await teste('mensagem que chega so com lid nao e tratada como grupo', async () => {
+    const SOLID = '5511900000010';
+    await enviarWebhook({ telefone: SOLID, texto: 'oi', lid: '111222333444555', soLid: true });
+    await esperarEnvio(SOLID, 0, 1500);
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/eventos?token=${ADMIN}`);
+    const ev = await r.json();
+    const meu = ev.find((e) => e.telefone === 'lid:111222333444555');
+    assert.ok(meu, 'o evento nem foi registrado: foi descartado como grupo');
+    assert.match(meu.decisao, /saudacao/);
+  });
+
+  await teste('mensagem com lid + telefone registra pelo telefone', async () => {
+    const COMPN = '5511900000011';
+    await enviarWebhook({ telefone: COMPN, texto: 'oi', lid: '999888777666555' });
+    await esperarEnvio(COMPN, 1);
+    assert.equal(enviadasPara(COMPN).length, 1, 'nao respondeu pelo telefone');
+  });
+
+  await teste('contato congelado SO pelo lid continua mudo quando escreve', async () => {
+    const CONG = '5511900000012';
+    const LID = '555444333222111';
+
+    // a lista de chats do WhatsApp hoje devolve apenas @lid, sem telefone
+    chatsExistentes = [`${LID}@lid`];
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/congelar-antigos?token=${ADMIN}`,
+      { method: 'POST' },
+    );
+    const d = await r.json();
+    assert.equal(d.porTipo.lid >= 1, true, 'o lid nao foi congelado');
+
+    // a mensagem chega com os dois enderecos; o congelado e so o lid
+    await enviarWebhook({ telefone: CONG, texto: 'oi, quero cola', lid: LID });
+    await dormir(800);
+    assert.equal(enviadasPara(CONG).length, 0, 'respondeu um contato congelado pelo lid');
+  });
+
+  await teste('rota /admin/checar confirma o congelamento', async () => {
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/checar?numero=555444333222111&token=${ADMIN}`,
+    );
+    const d = await r.json();
+    assert.equal(d.congelado, true);
   });
 
   console.log('\n-- leads --');
