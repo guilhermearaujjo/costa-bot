@@ -32,6 +32,7 @@ import {
   identificador,
 } from './evolution.js';
 import { processar, ESTADOS } from './fluxo.js';
+import { instalarRotasDeConexao } from './conectar.js';
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -272,6 +273,8 @@ function exigirAdmin(req, res, next) {
   if (token !== config.adminToken) return res.status(404).json({ erro: 'nao encontrado' });
   next();
 }
+
+instalarRotasDeConexao(app, exigirAdmin);
 
 app.get('/saude', async (_req, res) => {
   try {
