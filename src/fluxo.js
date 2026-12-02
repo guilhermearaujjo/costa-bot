@@ -102,22 +102,48 @@ export function extrairQuantidadeKg(texto) {
     return validar(ehTonelada ? valor * 1000 : valor);
   }
 
-  const comUnidade = t.match(
-    /(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(toneladas|tonelada|ton|t|kgs|kg|quilos|quilo|k)?\b/,
-  );
-  if (!comUnidade) return null;
+  // PASSO 1: numero que vem COLADO numa unidade de peso.
+  // Tem que ter prioridade: em "trabalho ha 10 anos, quero 500 kg" a
+  // quantidade e 500, nao 10. Pegar o primeiro numero da frase manda um
+  // pedido grande para o Mercado Livre por causa de uma palavra solta.
+  const comUnidade = [
+    ...t.matchAll(
+      /(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(toneladas|tonelada|ton|t|kgs|kg|quilos|quilo|kilos|kilo)\b/g,
+    ),
+  ];
+  if (comUnidade.length) {
+    const [, bruto, unidade] = comUnidade[0];
+    const valor = paraNumero(bruto);
+    if (valor === null) return null;
+    const ehTonelada = unidade === 't' || unidade.startsWith('ton');
+    return validar(ehTonelada ? valor * 1000 : valor);
+  }
 
-  let bruto = comUnidade[1];
-  if (/^\d{1,3}(\.\d{3})+$/.test(bruto)) bruto = bruto.replace(/\./g, '');
-  bruto = bruto.replace(',', '.');
+  // PASSO 2: numero sem unidade. So vale quando a mensagem e basicamente
+  // o numero, que e o caso de quem esta respondendo "quantos kg?".
+  const numeros = [...t.matchAll(/\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?/g)];
+  if (numeros.length !== 1) return null;
 
-  const valor = Number(bruto);
-  if (!Number.isFinite(valor)) return null;
+  const palavras = t.split(/\s+/).filter(Boolean);
+  if (palavras.length > 4) return null;
 
-  const unidade = comUnidade[2] || '';
-  const ehTonelada = unidade === 't' || unidade.startsWith('ton');
+  // "3 caixas", "2 maquinas", "10 anos" nao sao quilos.
+  const depois = t.slice(numeros[0].index + numeros[0][0].length).trim().split(/\s+/)[0] || '';
+  if (NAO_E_PESO.test(depois)) return null;
 
-  return validar(ehTonelada ? valor * 1000 : valor);
+  return validar(paraNumero(numeros[0][0]));
+}
+
+const NAO_E_PESO =
+  /^(caixas?|maquinas?|anos?|meses|mes|semanas?|dias?|horas?|minutos?|unidades?|pistolas?|pacotes?|sacos?|fardos?|rolos?|metros?|pecas?|vezes|reais|mil|cm|mm|m|litros?|l)$/;
+
+// "2.000" -> 2000 (ponto de milhar) ; "2,5" -> 2.5 (virgula decimal)
+function paraNumero(bruto) {
+  let s = bruto;
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  s = s.replace(',', '.');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
 }
 
 function validar(kg) {

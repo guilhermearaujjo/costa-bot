@@ -52,6 +52,25 @@ teste('texto sem numero vira null', () => assert.equal(extrairQuantidadeKg('bast
 teste('valor absurdo vira null', () => assert.equal(extrairQuantidadeKg('11987654321'), null));
 teste('zero vira null', () => assert.equal(extrairQuantidadeKg('0 kg'), null));
 
+console.log('\n-- quantidade em frase real (o numero certo, nao o primeiro) --');
+const frases = [
+  ['industria, gostaria de saber se voces vendem 20 quilos apenas', 20],
+  ['sou da industria 3M e preciso de 200 kg de cola granulada', 200],
+  ['trabalho ha 10 anos com embalagem, quero 500 kg', 500],
+  ['preciso de cola pra 2 maquinas, cerca de 300 kg por mes', 300],
+  ['sou a Transportadora 24 horas, quero 80 kg', 80],
+  ['uns 50', 50],
+  ['50 por favor', 50],
+  ['preciso de cola para fechar caixa, umas 3 caixas por semana', null],
+  ['3 caixas', null],
+  ['10 anos', null],
+  ['oi, voces vendem cola hot melt?', null],
+];
+for (const [frase, esperado] of frases) {
+  teste(`"${frase.slice(0, 44)}" -> ${esperado}`, () =>
+    assert.equal(extrairQuantidadeKg(frase), esperado));
+}
+
 console.log('\n-- detectarIntencao --');
 teste('opcao 1 e granulado', () => assert.equal(detectarIntencao('1'), INTERESSES.GRANULADO));
 teste('opcao 2 e bastao', () => assert.equal(detectarIntencao('2'), INTERESSES.BASTAO));
