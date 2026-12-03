@@ -148,6 +148,27 @@ export async function estaCongelado(identificadores) {
   return rowCount > 0;
 }
 
+// Zera tudo: contatos, leads, log e lista de congelados.
+// Usado ao trocar o numero conectado, porque os dados do numero anterior
+// nao valem nada para o novo e so atrapalham a leitura dos leads.
+export async function zerarTudo() {
+  const { rows } = await pool.query(`
+    with
+      a as (delete from eventos            returning 1),
+      b as (delete from leads              returning 1),
+      c as (delete from mensagens_bot      returning 1),
+      d as (delete from contatos           returning 1),
+      e as (delete from contatos_congelados returning 1)
+    select
+      (select count(*) from a)::int as eventos,
+      (select count(*) from b)::int as leads,
+      (select count(*) from c)::int as mensagens_bot,
+      (select count(*) from d)::int as contatos,
+      (select count(*) from e)::int as congelados
+  `);
+  return rows[0];
+}
+
 export async function totalCongelados() {
   const { rows } = await pool.query('select count(*)::int as n from contatos_congelados');
   return rows[0]?.n ?? 0;

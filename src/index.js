@@ -16,6 +16,7 @@ import {
   atualizarContato,
   congelarIdentificadores,
   estaCongelado,
+  zerarTudo,
   totalCongelados,
   registrarMensagemDoBot,
   foiOBot,
@@ -303,6 +304,21 @@ app.post('/admin/congelar-antigos', exigirAdmin, async (_req, res) => {
         lid: ids.filter((i) => i.startsWith('lid:')).length,
       },
     });
+  } catch (erro) {
+    res.status(500).json({ ok: false, erro: erro.message });
+  }
+});
+
+// Zera a base. So funciona com a palavra de confirmacao, para ninguem
+// apagar sem querer. Usado ao trocar o numero conectado.
+app.post('/admin/zerar', exigirAdmin, async (req, res) => {
+  if (String(req.query.confirmar || '') !== 'sim') {
+    return res.status(400).json({ erro: 'faltou ?confirmar=sim' });
+  }
+  try {
+    const apagados = await zerarTudo();
+    console.log('[zerar] base limpa:', JSON.stringify(apagados));
+    res.json({ ok: true, apagados });
   } catch (erro) {
     res.status(500).json({ ok: false, erro: erro.message });
   }
