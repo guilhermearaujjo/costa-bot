@@ -24,6 +24,28 @@ async function pedirQrCode() {
   return j?.base64 || j?.qrcode?.base64 || null;
 }
 
+// Quando alguem remove o aparelho pelo celular ("Sair" em Aparelhos
+// conectados), a Evolution continua segurando a sessao morta: o estado cai
+// para close e /instance/connect devolve 200 sem QR nenhum. A pagina ficaria
+// girando para sempre. Derrubar a sessao resolve - e so e seguro aqui porque
+// nunca chamamos isso com a instancia aberta.
+let ultimaDerrubada = 0;
+const ESPERA_ENTRE_DERRUBADAS = 20000;
+
+async function derrubarSessao() {
+  if (Date.now() - ultimaDerrubada < ESPERA_ENTRE_DERRUBADAS) return false;
+  ultimaDerrubada = Date.now();
+  try {
+    await fetch(`${BASE}/instance/logout/${INSTANCIA}`, {
+      method: 'DELETE',
+      headers: { apikey: config.evolution.apikey },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function instalarRotasDeConexao(app, exigirAdmin) {
   // Estado + QR, consultado pela pagina de tempos em tempos.
   app.get('/conectar/estado', exigirAdmin, async (_req, res) => {
@@ -39,6 +61,17 @@ export function instalarRotasDeConexao(app, exigirAdmin) {
       } catch (erro) {
         return res.json({ conectado: false, qr: null, erro: erro.message });
       }
+
+      // Sem QR e sem conexao: sessao presa. Derruba e pede de novo.
+      if (!qr && (await derrubarSessao())) {
+        await new Promise((r) => setTimeout(r, 1500));
+        try {
+          qr = await pedirQrCode();
+        } catch {
+          qr = null;
+        }
+      }
+
       res.json({ conectado: false, qr });
     } catch (erro) {
       res.status(500).json({ erro: erro.message });
