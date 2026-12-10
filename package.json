@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "teste": "node teste/fluxo.test.js",
+    "teste": "node teste/fluxo.test.js && node teste/tempo.test.js",
     "teste:integracao": "node teste/integracao.test.js"
   },
   "dependencies": {

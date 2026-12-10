@@ -34,6 +34,7 @@ import {
 } from './evolution.js';
 import { processar, ESTADOS } from './fluxo.js';
 import { instalarRotasDeConexao } from './conectar.js';
+import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -102,6 +103,7 @@ function interpretarEvento(corpo) {
     fromMe: !!chave.fromMe,
     messageId: chave.id || null,
     nome: dados?.pushName || null,
+    enviadaEm: momentoDaMensagem(dados),
   };
 }
 
@@ -146,6 +148,23 @@ async function tratarEvento(corpo) {
 
   const msg = interpretarEvento(corpo);
   if (!msg) return;
+
+  // ---- trava 0: mensagem velha ---------------------------------
+  // Vale para os dois sentidos. Historico reprocessado nao pode nem gerar
+  // resposta nem marcar handoff num contato que hoje esta livre.
+  if (ehMensagemVelha(msg.enviadaEm, Date.now(), config.idadeMaximaMinutos)) {
+    const idadeMin = Math.round((Date.now() - msg.enviadaEm) / 60000);
+    await registrarEvento({
+      telefone: msg.telefone,
+      fromMe: msg.fromMe,
+      messageId: msg.messageId,
+      texto: msg.texto || '[sem texto]',
+      decisao: `ignorado_mensagem_velha_${idadeMin}min`,
+      enviado: false,
+    });
+    console.log(`[velha] ${msg.telefone} | mensagem de ${idadeMin} min atras, ignorada`);
+    return;
+  }
 
   // ---- mensagem SAINDO do numero da empresa --------------------
   if (msg.fromMe) {

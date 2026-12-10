@@ -65,6 +65,11 @@ export const config = {
   delayMaxMs: numero('DELAY_MAX_MS', 6000),
 
   janelaSaudacaoHoras: numero('JANELA_SAUDACAO_HORAS', 72),
+
+  // Idade maxima de uma mensagem para o bot ainda reagir a ela. Existe porque
+  // a Evolution reprocessa historico ao reconectar: sem isso o bot responde
+  // conversas de dias atras como se fossem novas.
+  idadeMaximaMinutos: numero('IDADE_MAXIMA_MINUTOS', 15),
 };
 
 if (config.modo === 'piloto' && config.whitelist.length === 0) {

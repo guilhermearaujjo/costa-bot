@@ -68,7 +68,16 @@ const evolucaoFalsa = http.createServer((req, res) => {
 
 // --- helpers ---------------------------------------------------
 
-async function enviarWebhook({ telefone, texto, fromMe = false, messageId, jid, lid, soLid = false }) {
+async function enviarWebhook({
+  telefone,
+  texto,
+  fromMe = false,
+  messageId,
+  jid,
+  lid,
+  soLid = false,
+  minutosAtras = 0,
+}) {
   const key = {
     remoteJid: jid || (lid ? `${lid}@lid` : `${telefone}@s.whatsapp.net`),
     fromMe,
@@ -83,6 +92,7 @@ async function enviarWebhook({ telefone, texto, fromMe = false, messageId, jid, 
       key,
       pushName: 'Cliente Teste',
       message: { conversation: texto },
+      messageTimestamp: Math.floor((Date.now() - minutosAtras * 60 * 1000) / 1000),
     },
   };
 
@@ -234,7 +244,7 @@ async function principal() {
   });
 
   await teste('saida definitiva depois de duas incompreensoes', async () => {
-    const PERDIDO = '5511900000021';
+    const PERDIDO = '5511900000031';
     await enviarWebhook({ telefone: PERDIDO, texto: 'oi' });
     await esperarEnvio(PERDIDO, 1);
     await enviarWebhook({ telefone: PERDIDO, texto: 'depende' });
@@ -393,6 +403,58 @@ async function principal() {
     assert.ok(meu, 'evento nao registrado');
     assert.equal(meu.enviado, false);
     assert.ok(meu.decisao, 'sem decisao registrada');
+  });
+
+  // -------------------------------------------------------------
+  // Trava 5: mensagem reprocessada.
+  // Em 08/12/2026 a Evolution entrou em ciclo de reconexao e passou a
+  // reentregar historico. O bot respondeu conversas de dias atras.
+  // -------------------------------------------------------------
+  console.log('\n-- trava 5: historico reprocessado --');
+
+  bot.kill();
+  await dormir(500);
+  enviadas.length = 0;
+  await subirBot('ativo');
+
+  await teste('mensagem de 8 dias atras nao recebe resposta', async () => {
+    await enviarWebhook({
+      telefone: '5511900000041',
+      texto: 'oi, preciso de 500 kg',
+      minutosAtras: 8 * 24 * 60,
+    });
+    await dormir(700);
+    assert.equal(enviadasPara('5511900000041').length, 0);
+  });
+
+  await teste('e fica registrada como ignorada por ser velha', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/eventos?token=${ADMIN}`);
+    const eventos = await r.json();
+    const meu = eventos.find((e) => e.telefone === '5511900000041');
+    assert.ok(meu, 'evento nao registrado');
+    assert.ok(
+      String(meu.decisao).startsWith('ignorado_mensagem_velha'),
+      `decisao inesperada: ${meu.decisao}`,
+    );
+  });
+
+  await teste('mensagem recente no mesmo contato volta a funcionar', async () => {
+    await enviarWebhook({ telefone: '5511900000041', texto: 'oi, preciso de 500 kg' });
+    await esperarEnvio('5511900000041', 1);
+    assert.equal(enviadasPara('5511900000041').length, 1);
+  });
+
+  await teste('resposta humana antiga nao silencia contato livre', async () => {
+    await enviarWebhook({
+      telefone: '5511900000042',
+      texto: 'ja respondi isso semana passada',
+      fromMe: true,
+      minutosAtras: 5 * 24 * 60,
+    });
+    await dormir(500);
+    await enviarWebhook({ telefone: '5511900000042', texto: 'bom dia' });
+    await esperarEnvio('5511900000042', 1);
+    assert.equal(enviadasPara('5511900000042').length, 1);
   });
 
   bot.kill();
