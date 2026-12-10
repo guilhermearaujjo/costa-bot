@@ -16,6 +16,10 @@ import {
   atualizarContato,
   congelarIdentificadores,
   estaCongelado,
+  estaLiberado,
+  liberarIdentificadores,
+  removerLiberacao,
+  listarLiberados,
   zerarTudo,
   totalCongelados,
   registrarMensagemDoBot,
@@ -349,7 +353,50 @@ app.get('/admin/checar', exigirAdmin, async (req, res) => {
   const alvo = String(req.query.numero || '').replace(/\D/g, '');
   if (!alvo) return res.status(400).json({ erro: 'use ?numero=5515999998888' });
   const ids = [`pn:${alvo}`, `lid:${alvo}`];
-  res.json({ numero: alvo, congelado: await estaCongelado(ids) });
+  const liberado = await estaLiberado(ids);
+  res.json({
+    numero: alvo,
+    congelado: await estaCongelado(ids),
+    liberado,
+    botResponde: !(await estaCongelado(ids)),
+  });
+});
+
+// Numeros que podem falar com o bot mesmo estando congelados.
+// Serve para teste: quem vai testar quase sempre ja conversou com a empresa.
+function numerosDaQuery(req) {
+  return String(req.query.numeros || req.query.numero || '')
+    .split(',')
+    .map((n) => n.replace(/\D/g, ''))
+    .filter(Boolean);
+}
+
+app.post('/admin/liberar', exigirAdmin, async (req, res) => {
+  const numeros = numerosDaQuery(req);
+  if (!numeros.length) {
+    return res.status(400).json({ erro: 'use ?numeros=5515999998888,5511888887777' });
+  }
+  const ids = numeros.flatMap((n) => [`pn:${n}`, `lid:${n}`]);
+  const novos = await liberarIdentificadores(ids);
+  console.log(`[liberado] ${numeros.join(', ')}`);
+  res.json({ ok: true, numeros, novos, total: (await listarLiberados()).length });
+});
+
+app.post('/admin/recongelar', exigirAdmin, async (req, res) => {
+  const numeros = numerosDaQuery(req);
+  if (!numeros.length) {
+    return res.status(400).json({ erro: 'use ?numeros=5515999998888 ou ?numeros=todos' });
+  }
+  const ids = numeros.flatMap((n) => [`pn:${n}`, `lid:${n}`]);
+  const removidos = await removerLiberacao(ids);
+  console.log(`[recongelado] ${numeros.join(', ')}`);
+  res.json({ ok: true, numeros, removidos, total: (await listarLiberados()).length });
+});
+
+app.get('/admin/liberados', exigirAdmin, async (_req, res) => {
+  const linhas = await listarLiberados();
+  const numeros = [...new Set(linhas.map((l) => l.identificador.split(':')[1]))];
+  res.json({ total: numeros.length, numeros, detalhe: linhas });
 });
 
 app.get('/admin/conexao', exigirAdmin, async (_req, res) => {

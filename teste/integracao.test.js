@@ -359,6 +359,84 @@ async function principal() {
     assert.equal(d.congelado, true);
   });
 
+  // -------------------------------------------------------------
+  // Liberar numero congelado, um a um.
+  // Quem vai testar quase sempre ja conversou com a empresa, entao esta
+  // congelado e o bot fica mudo com ele. Sem isto so da para testar com
+  // um chip virgem.
+  // -------------------------------------------------------------
+  console.log('\n-- liberacao pontual de congelados --');
+
+  const PRESO = '5511900000051';
+  const PRESO_LID = '777666555444333';
+
+  await teste('numero congelado comeca mudo', async () => {
+    chatsExistentes = [`${PRESO}@s.whatsapp.net`];
+    await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/congelar-antigos?token=${ADMIN}`, {
+      method: 'POST',
+    });
+    await enviarWebhook({ telefone: PRESO, texto: 'oi, quero cola' });
+    await dormir(700);
+    assert.equal(enviadasPara(PRESO).length, 0);
+  });
+
+  await teste('depois de liberado, o mesmo numero recebe resposta', async () => {
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/liberar?numeros=${PRESO}&token=${ADMIN}`,
+      { method: 'POST' },
+    );
+    const d = await r.json();
+    assert.equal(d.ok, true);
+
+    await enviarWebhook({ telefone: PRESO, texto: 'oi, quero cola' });
+    await esperarEnvio(PRESO, 1);
+    assert.equal(enviadasPara(PRESO).length, 1, 'continuou mudo depois de liberado');
+  });
+
+  await teste('a liberacao pelo telefone vence congelamento pelo lid', async () => {
+    const DOIS = '5511900000052';
+    const LID2 = '111222333444555';
+    chatsExistentes = [`${LID2}@lid`];
+    await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/congelar-antigos?token=${ADMIN}`, {
+      method: 'POST',
+    });
+    await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/liberar?numeros=${DOIS}&token=${ADMIN}`, {
+      method: 'POST',
+    });
+
+    await enviarWebhook({ telefone: DOIS, texto: 'oi, quero cola', lid: LID2 });
+    await esperarEnvio(DOIS, 1);
+    assert.equal(enviadasPara(DOIS).length, 1, 'o lid congelado venceu a liberacao');
+  });
+
+  await teste('checar mostra congelado e liberado', async () => {
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/checar?numero=${PRESO}&token=${ADMIN}`,
+    );
+    const d = await r.json();
+    assert.equal(d.liberado, true);
+    assert.equal(d.botResponde, true);
+  });
+
+  await teste('recongelar devolve o silencio', async () => {
+    enviadas.length = 0;
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/recongelar?numeros=${PRESO}&token=${ADMIN}`,
+      { method: 'POST' },
+    );
+    assert.equal((await r.json()).ok, true);
+
+    await enviarWebhook({ telefone: PRESO, texto: 'oi, quero cola de novo' });
+    await dormir(800);
+    assert.equal(enviadasPara(PRESO).length, 0, 'continuou falando depois de recongelado');
+  });
+
+  await teste('a lista de liberados nao guarda quem foi recongelado', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/liberados?token=${ADMIN}`);
+    const d = await r.json();
+    assert.equal(d.numeros.includes(PRESO), false);
+  });
+
   console.log('\n-- leads --');
 
   await teste('csv de leads traz os desfechos', async () => {

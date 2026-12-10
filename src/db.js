@@ -51,6 +51,17 @@ create table if not exists contatos_congelados (
   criado_em     timestamptz not null default now()
 );
 
+-- Excecoes ao congelamento, uma a uma.
+-- Existe para testar: o numero de quem vai testar quase sempre ja conversou
+-- com a empresa, entao esta congelado e o bot fica mudo com ele. Sem isto, a
+-- unica forma de testar e arrumar um chip virgem.
+-- Vale por telefone e vence o congelamento dos DOIS enderecos da pessoa: o
+-- lid dela pode continuar congelado que a liberacao do telefone resolve.
+create table if not exists contatos_liberados (
+  identificador text primary key,
+  criado_em     timestamptz not null default now()
+);
+
 -- IDs das mensagens que o proprio bot enviou.
 -- Serve para distinguir "o bot falou" de "a Eliana falou".
 create table if not exists mensagens_bot (
@@ -138,14 +149,61 @@ export async function congelarIdentificadores(identificadores) {
 
 // Uma pessoa chega com dois enderecos possiveis. Se QUALQUER um estiver
 // congelado, o bot nao fala. Conferir so um deles deixaria passar.
+// Uma liberacao explicita em qualquer um dos dois vence o congelamento.
 export async function estaCongelado(identificadores) {
   const ids = identificadores.filter(Boolean);
   if (!ids.length) return false;
+
+  if (await estaLiberado(ids)) return false;
+
   const { rowCount } = await pool.query(
     'select 1 from contatos_congelados where identificador = any($1::text[]) limit 1',
     [ids],
   );
   return rowCount > 0;
+}
+
+export async function estaLiberado(identificadores) {
+  const ids = identificadores.filter(Boolean);
+  if (!ids.length) return false;
+  const { rowCount } = await pool.query(
+    'select 1 from contatos_liberados where identificador = any($1::text[]) limit 1',
+    [ids],
+  );
+  return rowCount > 0;
+}
+
+// Libera identificadores, um a um. Nao apaga nada da lista de congelados:
+// a liberacao e uma camada por cima, para poder ser desfeita sem perder o
+// congelamento original.
+export async function liberarIdentificadores(identificadores) {
+  const ids = identificadores.filter(Boolean);
+  if (!ids.length) return 0;
+  const { rowCount } = await pool.query(
+    `insert into contatos_liberados (identificador)
+     select unnest($1::text[])
+     on conflict (identificador) do nothing`,
+    [ids],
+  );
+  return rowCount;
+}
+
+// Desfaz a liberacao. O congelamento original volta a valer sozinho.
+export async function removerLiberacao(identificadores) {
+  const ids = identificadores.filter(Boolean);
+  if (!ids.length) return 0;
+  const { rowCount } = await pool.query(
+    'delete from contatos_liberados where identificador = any($1::text[])',
+    [ids],
+  );
+  return rowCount;
+}
+
+export async function listarLiberados() {
+  const { rows } = await pool.query(
+    'select identificador, criado_em from contatos_liberados order by criado_em desc',
+  );
+  return rows;
 }
 
 // Zera tudo: contatos, leads, log e lista de congelados.
@@ -158,13 +216,15 @@ export async function zerarTudo() {
       b as (delete from leads              returning 1),
       c as (delete from mensagens_bot      returning 1),
       d as (delete from contatos           returning 1),
-      e as (delete from contatos_congelados returning 1)
+      e as (delete from contatos_congelados returning 1),
+      f as (delete from contatos_liberados  returning 1)
     select
       (select count(*) from a)::int as eventos,
       (select count(*) from b)::int as leads,
       (select count(*) from c)::int as mensagens_bot,
       (select count(*) from d)::int as contatos,
-      (select count(*) from e)::int as congelados
+      (select count(*) from e)::int as congelados,
+      (select count(*) from f)::int as liberados
   `);
   return rows[0];
 }
