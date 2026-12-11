@@ -20,6 +20,7 @@ import {
   liberarIdentificadores,
   removerLiberacao,
   listarLiberados,
+  resetarContatos,
   zerarTudo,
   totalCongelados,
   registrarMensagemDoBot,
@@ -391,6 +392,18 @@ app.post('/admin/recongelar', exigirAdmin, async (req, res) => {
   const removidos = await removerLiberacao(ids);
   console.log(`[recongelado] ${numeros.join(', ')}`);
   res.json({ ok: true, numeros, removidos, total: (await listarLiberados()).length });
+});
+
+// Zera o estado de conversa de um contato: ele volta a ser desconhecido para
+// o bot, inclusive depois de "humano assumiu". So para teste.
+app.post('/admin/resetar', exigirAdmin, async (req, res) => {
+  const numeros = numerosDaQuery(req);
+  if (!numeros.length) {
+    return res.status(400).json({ erro: 'use ?numeros=5515999998888,5511888887777' });
+  }
+  const apagado = await resetarContatos(numeros);
+  console.log(`[reset] ${numeros.join(', ')}`);
+  res.json({ ok: true, numeros, apagado });
 });
 
 app.get('/admin/liberados', exigirAdmin, async (_req, res) => {

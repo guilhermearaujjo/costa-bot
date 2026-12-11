@@ -206,6 +206,28 @@ export async function listarLiberados() {
   return rows;
 }
 
+// Apaga o que o bot sabe sobre um contato: estado da conversa, handoff e lead.
+// Serve para repetir teste. A trava "humano assumiu" foi feita para ser
+// definitiva, e e assim que ela deve se comportar com cliente - mas quem
+// testa precisa conseguir comecar do zero sem trocar de chip.
+// O log de eventos NAO e apagado: ele e a auditoria do que aconteceu.
+export async function resetarContatos(telefones) {
+  const alvos = telefones.filter(Boolean);
+  if (!alvos.length) return { contatos: 0, leads: 0 };
+
+  const { rows } = await pool.query(
+    `with
+       a as (delete from contatos
+              where telefone = any($1::text[]) or lid = any($1::text[])
+              returning 1),
+       b as (delete from leads where telefone = any($1::text[]) returning 1)
+     select (select count(*) from a)::int as contatos,
+            (select count(*) from b)::int as leads`,
+    [alvos],
+  );
+  return rows[0];
+}
+
 // Zera tudo: contatos, leads, log e lista de congelados.
 // Usado ao trocar o numero conectado, porque os dados do numero anterior
 // nao valem nada para o novo e so atrapalham a leitura dos leads.

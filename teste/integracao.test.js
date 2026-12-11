@@ -162,7 +162,8 @@ async function limparBanco() {
   const pg = (await import('pg')).default;
   const pool = new pg.Pool({ connectionString: DATABASE_URL });
   await pool.query(`
-    drop table if exists eventos, leads, mensagens_bot, contatos cascade;
+    drop table if exists eventos, leads, mensagens_bot, contatos,
+                         contatos_congelados, contatos_liberados cascade;
   `);
   await pool.end();
 }
@@ -395,7 +396,7 @@ async function principal() {
 
   await teste('a liberacao pelo telefone vence congelamento pelo lid', async () => {
     const DOIS = '5511900000052';
-    const LID2 = '111222333444555';
+    const LID2 = '121212121212121'; // diferente do lid usado no bloco LID
     chatsExistentes = [`${LID2}@lid`];
     await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/congelar-antigos?token=${ADMIN}`, {
       method: 'POST',
@@ -435,6 +436,57 @@ async function principal() {
     const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/liberados?token=${ADMIN}`);
     const d = await r.json();
     assert.equal(d.numeros.includes(PRESO), false);
+  });
+
+  // -------------------------------------------------------------
+  // Reset de contato, para repetir teste.
+  // A trava "humano assumiu" e definitiva de proposito. Quem testa precisa
+  // conseguir voltar ao zero sem trocar de chip.
+  // -------------------------------------------------------------
+  console.log('\n-- reset de contato para reteste --');
+
+  const RETESTE = '5511900000061';
+
+  await teste('depois do handoff o bot fica mudo', async () => {
+    enviadas.length = 0;
+    await enviarWebhook({ telefone: RETESTE, texto: 'oi, quero cola' });
+    await esperarEnvio(RETESTE, 1);
+    await enviarWebhook({ telefone: RETESTE, texto: 'ja respondo', fromMe: true });
+    await dormir(400);
+
+    enviadas.length = 0;
+    await enviarWebhook({ telefone: RETESTE, texto: 'oi de novo' });
+    await dormir(700);
+    assert.equal(enviadasPara(RETESTE).length, 0, 'respondeu depois do handoff');
+  });
+
+  await teste('depois do reset ele volta a ser contato novo', async () => {
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/resetar?numeros=${RETESTE}&token=${ADMIN}`,
+      { method: 'POST' },
+    );
+    assert.equal((await r.json()).ok, true);
+
+    enviadas.length = 0;
+    await enviarWebhook({ telefone: RETESTE, texto: 'oi, quero cola' });
+    await esperarEnvio(RETESTE, 1);
+    assert.equal(enviadasPara(RETESTE).length, 1, 'continuou mudo depois do reset');
+  });
+
+  await teste('o reset nao apaga o log de eventos', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/eventos?token=${ADMIN}`);
+    const eventos = await r.json();
+    assert.ok(
+      eventos.filter((e) => e.telefone === RETESTE).length >= 3,
+      'o historico de eventos sumiu junto',
+    );
+  });
+
+  await teste('o reset nao mexe no congelamento', async () => {
+    const r = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/admin/checar?numero=555444333222111&token=${ADMIN}`,
+    );
+    assert.equal((await r.json()).congelado, true);
   });
 
   console.log('\n-- leads --');
