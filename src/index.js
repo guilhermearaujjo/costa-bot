@@ -42,6 +42,7 @@ import { instalarRotasDeConexao } from './conectar.js';
 import { instalarRotasDeSimulacao } from './simulador.js';
 import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
 import { lerMensagem } from './ia.js';
+import { criarAgrupador } from './agrupador.js';
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -149,6 +150,12 @@ app.post(`/webhook/:token`, async (req, res) => {
   }
 });
 
+// A pessoa manda a ideia em pedacos; o bot espera ela terminar.
+const agrupador = criarAgrupador({
+  esperaMs: config.agruparMs,
+  aoFechar: responderAoBalde,
+});
+
 async function tratarEvento(corpo) {
   const evento = corpo?.event || corpo?.Event;
   if (evento && !String(evento).toLowerCase().includes('messages.upsert')) return;
@@ -239,6 +246,33 @@ async function tratarEvento(corpo) {
     return;
   }
 
+  // Passou por todas as travas: entra no balde e espera a pessoa terminar de
+  // escrever. Quem responde e o responderAoBalde(), alguns segundos depois.
+  const partes = agrupador.adicionar(msg.telefone, msg.texto, msg);
+  if (partes > 1) console.log(`[agrupando] ${msg.telefone} | ${partes} mensagens no balde`);
+}
+
+// Chamado pelo agrupador quando a pessoa para de escrever. A partir daqui o
+// texto ja e o conjunto do que ela mandou, tratado como uma mensagem so.
+async function responderAoBalde({ texto, partes, contexto: msg }) {
+  if (partes > 1) console.log(`[balde] ${msg.telefone} | ${partes} mensagens viraram uma`);
+
+  // O estado pode ter mudado durante a espera - inclusive a Eliana ter
+  // respondido. Por isso le de novo, em vez de confiar no que foi lido antes.
+  const contato = await criarContatoSeNovo(msg.telefone, msg.nome, msg.lid);
+
+  if (contato.atendimento_humano) {
+    await registrarEvento({
+      telefone: msg.telefone,
+      fromMe: false,
+      messageId: msg.messageId,
+      texto,
+      decisao: 'ignorado_atendimento_humano',
+      enviado: false,
+    });
+    return;
+  }
+
   // Leitura por IA, quando ligada. So acontece depois de todas as travas:
   // conversa congelada, handoff e mensagem velha nunca chegam ate aqui, entao
   // nao viram chamada de API nem custo.
@@ -246,7 +280,7 @@ async function tratarEvento(corpo) {
   if (config.ia.ligada && config.ia.chave) {
     const comecou = Date.now();
     leitura = await lerMensagem({
-      texto: msg.texto,
+      texto,
       chave: config.ia.chave,
       modelo: config.ia.modelo,
       timeoutMs: config.ia.timeoutMs,
@@ -264,7 +298,7 @@ async function tratarEvento(corpo) {
     tentativas: contato.tentativas,
     interesse: contato.interesse,
     quantidadeKg: contato.quantidade_kg === null ? null : Number(contato.quantidade_kg),
-    texto: msg.texto,
+    texto,
     minimoKg: config.minimoKg,
     linkBastao11: config.linkBastao11,
     linkBastao74: config.linkBastao74,
@@ -277,7 +311,7 @@ async function tratarEvento(corpo) {
     telefone: msg.telefone,
     fromMe: false,
     messageId: msg.messageId,
-    texto: msg.texto,
+    texto,
     decisao: `${decisao.motivo}${decisao.resposta ? '' : ' (sem resposta)'}`,
     enviado: vaiEnviar,
   });

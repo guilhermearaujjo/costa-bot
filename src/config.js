@@ -71,6 +71,11 @@ export const config = {
   // conversas de dias atras como se fossem novas.
   idadeMaximaMinutos: numero('IDADE_MAXIMA_MINUTOS', 15),
 
+  // Quanto tempo esperar de silencio antes de responder. Existe porque quem
+  // escreve no WhatsApp manda a ideia em pedacos, e responder cada pedaco
+  // separado gera resposta dupla e fora de contexto.
+  agruparMs: numero('AGRUPAR_MS', 7000),
+
   // Leitura da mensagem por modelo de linguagem. Desligada por padrao:
   // ter a chave no ambiente nao basta, e preciso ligar de proposito.
   // Com ela desligada, ou se a API falhar, o bot funciona so por regra.

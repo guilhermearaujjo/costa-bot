@@ -77,6 +77,7 @@ async function enviarWebhook({
   lid,
   soLid = false,
   minutosAtras = 0,
+  semEsperar = false,
 }) {
   const key = {
     remoteJid: jid || (lid ? `${lid}@lid` : `${telefone}@s.whatsapp.net`),
@@ -102,7 +103,7 @@ async function enviarWebhook({
     body: JSON.stringify(corpo),
   });
   assert.equal(resposta.status, 200);
-  await dormir(300); // o webhook responde antes de processar
+  if (!semEsperar) await dormir(300); // o webhook responde antes de processar
 }
 
 function enviadasPara(telefone) {
@@ -138,6 +139,10 @@ async function subirBot(modo = 'ativo', extra = {}) {
       LINK_ML_BASTAO_74MM: L74,
       DELAY_MIN_MS: '0',
       DELAY_MAX_MS: '1',
+      // Janela de agrupamento quase zero: assim cada mensagem do teste e
+      // tratada sozinha, como era antes. O teste de agrupamento sobe o bot
+      // com uma janela maior de proposito.
+      AGRUPAR_MS: '40',
       ...extra,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -213,15 +218,16 @@ async function principal() {
 
   console.log('\n-- fluxo completo, contato novo --');
 
-  await teste('"oi" recebe a saudacao com o minimo e a pergunta', async () => {
+  await teste('"oi" pergunta a quantidade sem anunciar o minimo', async () => {
     await enviarWebhook({ telefone: NOVO, texto: 'oi' });
     await esperarEnvio(NOVO, 1);
     const [msg] = enviadasPara(NOVO);
     assert.ok(msg, 'nenhuma mensagem enviada');
-    assert.match(msg.texto, /25 kg/);
     assert.match(msg.texto, /quantidade/i);
+    assert.doesNotMatch(msg.texto, /25 kg/, 'a saudacao voltou a anunciar o minimo');
     assert.ok(!msg.texto.includes(L11), 'nao pode mandar link na saudacao');
   });
+
 
   await teste('responde a quantidade e vira lead', async () => {
     await enviarWebhook({ telefone: NOVO, texto: '200' });
@@ -645,6 +651,38 @@ async function principal() {
     await enviarWebhook({ telefone: '5511900000042', texto: 'bom dia' });
     await esperarEnvio('5511900000042', 1);
     assert.equal(enviadasPara('5511900000042').length, 1);
+  });
+
+  // -------------------------------------------------------------
+  // Agrupamento de mensagens.
+  // -------------------------------------------------------------
+  console.log('\n-- mensagens picadas --');
+
+  // Caso real de 11/12: "Boa tarde" e "Tudo bem" chegaram separados e o bot
+  // respondeu duas vezes, a segunda dizendo que nao entendeu a quantidade.
+  await teste('mensagens em sequencia viram UMA resposta', async () => {
+    bot.kill();
+    await dormir(400);
+    enviadas.length = 0;
+    await subirBot('ativo', { AGRUPAR_MS: '1200' });
+
+    const PICADO = '5511900000071';
+    await enviarWebhook({ telefone: PICADO, texto: 'Boa tarde', semEsperar: true });
+    await enviarWebhook({ telefone: PICADO, texto: 'Tudo bem', semEsperar: true });
+
+    await esperarEnvio(PICADO, 1, 5000);
+    await dormir(900);
+
+    assert.equal(enviadasPara(PICADO).length, 1, 'respondeu duas vezes: o agrupamento nao pegou');
+    assert.doesNotMatch(
+      enviadasPara(PICADO)[0].texto,
+      /não consegui entender/i,
+      'cumprimento virou "nao entendi"',
+    );
+
+    bot.kill();
+    await dormir(400);
+    await subirBot('ativo');
   });
 
   bot.kill();

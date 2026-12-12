@@ -148,11 +148,23 @@ teste('20 kg + granulado nao manda link de bastao', () => {
   assert.equal(r.entregarAoHumano, true);
 });
 
-teste('"oi" recebe a saudacao com o minimo e a pergunta', () => {
+// Pedido do Anderson (12/12): a saudacao nao pode anunciar o minimo.
+// Abrir com "a partir de 25 kg" espanta quem precisa de pouco - e esse
+// cliente a gente atende pela loja online. Pergunta primeiro, direciona
+// depois.
+teste('"oi" pergunta a quantidade sem anunciar o minimo', () => {
   const r = rodar(ESTADOS.NOVO, 'oi');
   assert.equal(r.estado, ESTADOS.AGUARDANDO_QTD);
-  assert.match(r.resposta, /25 kg/);
   assert.match(r.resposta, /quantidade/i);
+  assert.doesNotMatch(r.resposta, /25 kg/, 'a saudacao voltou a anunciar o minimo');
+  assert.doesNotMatch(r.resposta, /a partir de/i, 'a saudacao voltou a ser taxativa');
+});
+
+teste('quem pede pouco e direcionado em vez de recusado', () => {
+  const r = rodar(ESTADOS.AGUARDANDO_QTD, '5 kg');
+  assert.equal(r.quantidadeKg, 5);
+  assert.match(r.resposta, /bastão|granulado/i, 'nao ofereceu caminho para quantidade pequena');
+  assert.doesNotMatch(r.resposta, /não (atendemos|trabalhamos|fornecemos)/i);
 });
 
 teste('quem pede atendente vai direto pro humano', () => {

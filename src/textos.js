@@ -5,12 +5,16 @@
 
 export const textos = {
   // Primeiro contato quando a pessoa nao disse a quantidade.
-  // O minimo vai logo de cara: quem precisa de pouco descobre na primeira
-  // linha, em vez de gastar tres mensagens para chegar na mesma conclusao.
+  //
+  // Pedido do Anderson (12/12): nao anunciar o minimo aqui. A versao antiga
+  // abria com "a partir de 25 kg" para a pessoa se auto-selecionar, mas isso
+  // espanta quem precisa de pouco - e quem precisa de pouco a gente atende
+  // pela loja online. Melhor perguntar a quantidade e, se vier 1, 2, 5 kg,
+  // mandar o link. Venda pequena continua sendo venda.
   saudacao:
     'Olá! Aqui é a Costa & Montenegro 👋\n\n' +
-    'Trabalhamos com cola hot melt para indústria, *a partir de {{minimo}} kg*.\n\n' +
-    'Qual a quantidade aproximada que você precisa, em kg?\n\n' +
+    'Trabalhamos com cola hot melt em *bastão* e *granulado*.\n\n' +
+    'Qual a quantidade que você precisa, em kg?\n\n' +
     '_Se for sobre outro assunto, responda *9*._',
 
   // Ja estamos em conversa e falta so o numero.
@@ -19,8 +23,8 @@ export const textos = {
     'Pode responder só com o número. Ex.: 50',
 
   naoEntendiQuantidade:
-    'Desculpe, não consegui entender a quantidade. 🙈\n\n' +
-    'Pode me dizer só o número em kg? Ex.: 50',
+    'Só para eu te direcionar certo: qual a quantidade que você precisa, em *kg*?\n\n' +
+    'Pode responder só com o número. Ex.: 50',
 
   // So perguntamos o produto quando o pedido fica abaixo do minimo,
   // porque e o unico caso em que a resposta muda o que o bot faz.
