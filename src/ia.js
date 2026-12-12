@@ -88,7 +88,12 @@ export async function lerMensagem({
       body: JSON.stringify({
         model: modelo,
         temperature: 0,
-        max_tokens: 160,
+        // Os modelos gpt-oss gastam tokens "pensando" antes de responder, e
+        // esse gasto sai do mesmo teto da resposta. Com teto apertado o
+        // raciocinio come tudo e o JSON chega cortado. Medido aqui: 111 de
+        // 127 tokens foram para o raciocinio numa frase curta.
+        max_tokens: 900,
+        reasoning_effort: 'low',
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: INSTRUCAO },
