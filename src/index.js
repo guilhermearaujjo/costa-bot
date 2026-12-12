@@ -39,6 +39,7 @@ import {
 } from './evolution.js';
 import { processar, ESTADOS } from './fluxo.js';
 import { instalarRotasDeConexao } from './conectar.js';
+import { instalarRotasDeSimulacao } from './simulador.js';
 import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
 import { lerMensagem } from './ia.js';
 
@@ -322,6 +323,7 @@ function exigirAdmin(req, res, next) {
 }
 
 instalarRotasDeConexao(app, exigirAdmin);
+instalarRotasDeSimulacao(app, exigirAdmin);
 
 app.get('/saude', async (_req, res) => {
   try {

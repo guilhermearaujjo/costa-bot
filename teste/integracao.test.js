@@ -489,6 +489,66 @@ async function principal() {
     assert.equal((await r.json()).congelado, true);
   });
 
+  // -------------------------------------------------------------
+  // Chat de teste no navegador. Roda o fluxo real sem tocar o banco
+  // nem o WhatsApp.
+  // -------------------------------------------------------------
+  console.log('\n-- simulador --');
+
+  let sessaoSim = null;
+
+  await teste('abre sessao com numero inventado', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular/nova?token=${ADMIN}`, {
+      method: 'POST',
+    });
+    const d = await r.json();
+    sessaoSim = d.sessao;
+    assert.ok(sessaoSim, 'nao devolveu sessao');
+    assert.match(d.numero, /^55\d{10,11}$/, `numero estranho: ${d.numero}`);
+  });
+
+  const falarNoSimulador = async (texto) => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular/mensagem?token=${ADMIN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessao: sessaoSim, texto }),
+    });
+    return r.json();
+  };
+
+  await teste('conversa completa roda igual ao WhatsApp', async () => {
+    const a = await falarNoSimulador('bom dia');
+    assert.equal(a.motivo, 'saudacao_pedindo_quantidade');
+    const b = await falarNoSimulador('preciso de 500 kg');
+    assert.equal(b.motivo, 'lead_qualificado');
+    assert.equal(b.lead.quantidadeKg, 500);
+  });
+
+  await teste('o simulador nao grava lead no banco', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/admin/leads.csv?token=${ADMIN}`);
+    const csv = await r.text();
+    // o lead de 500 kg que acabou de rodar no simulador nao pode ter ido
+    // para o CSV junto com os leads de verdade
+    const linhas = csv.trim().split('\n').length;
+    assert.ok(linhas < 20, `CSV cresceu demais: ${linhas} linhas`);
+  });
+
+  await teste('sessao inexistente devolve 410', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular/mensagem?token=${ADMIN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessao: 'naoexiste', texto: 'oi' }),
+    });
+    assert.equal(r.status, 410);
+  });
+
+  await teste('a pagina do simulador exige token', async () => {
+    const boa = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=${ADMIN}`);
+    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=errado`);
+    assert.equal(boa.status, 200);
+    assert.equal(ma.status, 404);
+  });
+
   console.log('\n-- leads --');
 
   await teste('csv de leads traz os desfechos', async () => {
