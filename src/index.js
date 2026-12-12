@@ -45,6 +45,7 @@ import { processar, ESTADOS } from './fluxo.js';
 import { instalarRotasDeConexao } from './conectar.js';
 import { instalarRotasDeSimulacao } from './simulador.js';
 import { instalarRotasDoPainel } from './painel.js';
+import { criarGuardaDoPainel, instalarSaida } from './acesso.js';
 import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
 import { lerMensagem } from './ia.js';
 import { criarAgrupador } from './agrupador.js';
@@ -371,8 +372,20 @@ function exigirAdmin(req, res, next) {
 }
 
 instalarRotasDeConexao(app, exigirAdmin);
-instalarRotasDeSimulacao(app, exigirAdmin);
-instalarRotasDoPainel(app, exigirAdmin);
+
+// Painel e simulador sao do cliente: senha propria, sem alcance de
+// administracao. O /conectar fica de fora porque entrega o QR do WhatsApp.
+const exigirPainel = criarGuardaDoPainel({
+  senha: config.painelSenha,
+  segredo: config.adminToken,
+  tokenAdmin: config.adminToken,
+});
+app.use(express.urlencoded({ extended: false }));
+instalarSaida(app);
+// Quem acerta a senha passa pelo guarda e cai aqui; quem erra nem chega.
+app.post('/painel/entrar', exigirPainel, (_req, res) => res.redirect('/painel'));
+instalarRotasDeSimulacao(app, exigirPainel);
+instalarRotasDoPainel(app, exigirPainel);
 
 app.get('/saude', async (_req, res) => {
   try {

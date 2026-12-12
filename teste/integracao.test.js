@@ -143,6 +143,7 @@ async function subirBot(modo = 'ativo', extra = {}) {
       // tratada sozinha, como era antes. O teste de agrupamento sobe o bot
       // com uma janela maior de proposito.
       AGRUPAR_MS: '40',
+      PAINEL_SENHA: 'SenhaDeTeste',
       ...extra,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -548,11 +549,11 @@ async function principal() {
     assert.equal(r.status, 410);
   });
 
-  await teste('a pagina do simulador exige token', async () => {
+  await teste('o simulador nao abre sem credencial', async () => {
     const boa = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=${ADMIN}`);
-    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=errado`);
+    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=errado`, { redirect: 'manual' });
     assert.equal(boa.status, 200);
-    assert.equal(ma.status, 404);
+    assert.equal(ma.status, 401, 'deixou entrar sem senha');
   });
 
   // -------------------------------------------------------------
@@ -609,11 +610,55 @@ async function principal() {
     assert.equal(r.status, 400);
   });
 
-  await teste('o painel exige token', async () => {
+  await teste('o painel nao abre sem credencial', async () => {
     const boa = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel?token=${ADMIN}`);
-    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel?token=errado`);
+    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel?token=errado`, { redirect: 'manual' });
     assert.equal(boa.status, 200);
-    assert.equal(ma.status, 404);
+    assert.equal(ma.status, 401, 'deixou entrar sem senha');
+  });
+
+  await teste('senha errada nao entra', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/entrar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'senha=errada',
+      redirect: 'manual',
+    });
+    assert.equal(r.status, 401);
+    assert.equal(r.headers.get('set-cookie'), null, 'criou sessao com senha errada');
+  });
+
+  await teste('senha certa entra e a sessao vale sozinha depois', async () => {
+    const entrada = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/entrar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'senha=SenhaDeTeste',
+      redirect: 'manual',
+    });
+    const cookie = entrada.headers.get('set-cookie');
+    assert.ok(cookie, 'nao criou sessao');
+
+    const so = cookie.split(';')[0];
+    const comSessao = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel`, { headers: { cookie: so } });
+    assert.equal(comSessao.status, 200, 'a sessao nao valeu');
+
+    const dados = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/conhecimento`, { headers: { cookie: so } });
+    assert.equal(dados.status, 200, 'a sessao nao abriu os dados do painel');
+  });
+
+  await teste('a sessao do painel NAO abre rotas de administracao', async () => {
+    const entrada = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/entrar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'senha=SenhaDeTeste',
+      redirect: 'manual',
+    });
+    const so = entrada.headers.get('set-cookie').split(';')[0];
+
+    for (const rota of ['/admin/eventos', '/admin/leads.csv', '/admin/conexao', '/conectar']) {
+      const r = await fetch(`http://127.0.0.1:${PORTA_BOT}${rota}`, { headers: { cookie: so } });
+      assert.equal(r.status, 404, `a senha do painel abriu ${rota}`);
+    }
   });
 
   console.log('\n-- leads --');

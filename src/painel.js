@@ -174,7 +174,7 @@ Horário: segunda a sexta, 8h às 18h</div>
     </details>
   </div>
 
-  <div class="rodape">Costa &amp; Montenegro · atendimento automático por NTF Digital</div>
+  <div class="rodape">Costa &amp; Montenegro · atendimento automático por NTF Digital · <a href="/painel/sair">sair</a></div>
 </div>
 
 <script>

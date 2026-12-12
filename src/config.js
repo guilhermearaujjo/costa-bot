@@ -52,6 +52,11 @@ export const config = {
   webhookToken: obrigatorio('WEBHOOK_TOKEN'),
   adminToken: obrigatorio('ADMIN_TOKEN'),
 
+  // Senha do cliente para o painel e o simulador. Separada do adminToken de
+  // proposito: a equipe da Costa precisa entrar sozinha e vai repassar o
+  // acesso entre eles, e o token de admin abre o log, os leads e o QR.
+  painelSenha: texto('PAINEL_SENHA', ''),
+
   databaseUrl: obrigatorio('DATABASE_URL'),
 
   minimoKg: numero('MINIMO_KG', 25),
