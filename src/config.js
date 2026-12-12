@@ -70,6 +70,16 @@ export const config = {
   // a Evolution reprocessa historico ao reconectar: sem isso o bot responde
   // conversas de dias atras como se fossem novas.
   idadeMaximaMinutos: numero('IDADE_MAXIMA_MINUTOS', 15),
+
+  // Leitura da mensagem por modelo de linguagem. Desligada por padrao:
+  // ter a chave no ambiente nao basta, e preciso ligar de proposito.
+  // Com ela desligada, ou se a API falhar, o bot funciona so por regra.
+  ia: {
+    ligada: texto('USAR_IA', 'nao').toLowerCase() === 'sim',
+    chave: texto('GROQ_API_KEY', ''),
+    modelo: texto('GROQ_MODELO', 'openai/gpt-oss-20b'),
+    timeoutMs: numero('IA_TIMEOUT_MS', 6000),
+  },
 };
 
 if (config.modo === 'piloto' && config.whitelist.length === 0) {

@@ -40,6 +40,7 @@ import {
 import { processar, ESTADOS } from './fluxo.js';
 import { instalarRotasDeConexao } from './conectar.js';
 import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
+import { lerMensagem } from './ia.js';
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -237,6 +238,26 @@ async function tratarEvento(corpo) {
     return;
   }
 
+  // Leitura por IA, quando ligada. So acontece depois de todas as travas:
+  // conversa congelada, handoff e mensagem velha nunca chegam ate aqui, entao
+  // nao viram chamada de API nem custo.
+  let leitura = null;
+  if (config.ia.ligada && config.ia.chave) {
+    const comecou = Date.now();
+    leitura = await lerMensagem({
+      texto: msg.texto,
+      chave: config.ia.chave,
+      modelo: config.ia.modelo,
+      timeoutMs: config.ia.timeoutMs,
+    });
+    const ms = Date.now() - comecou;
+    console.log(
+      leitura
+        ? `[ia] ${msg.telefone} | ${leitura.intencao}/${leitura.produto ?? '-'}/${leitura.quantidadeKg ?? '-'} em ${ms}ms`
+        : `[ia] ${msg.telefone} | sem leitura em ${ms}ms, seguindo por regra`,
+    );
+  }
+
   const decisao = processar({
     estado: contato.estado,
     tentativas: contato.tentativas,
@@ -246,6 +267,7 @@ async function tratarEvento(corpo) {
     minimoKg: config.minimoKg,
     linkBastao11: config.linkBastao11,
     linkBastao74: config.linkBastao74,
+    leitura,
   });
 
   const vaiEnviar = !!decisao.resposta && podeEnviar(msg.telefone);
@@ -304,7 +326,13 @@ instalarRotasDeConexao(app, exigirAdmin);
 app.get('/saude', async (_req, res) => {
   try {
     await pool.query('select 1');
-    res.json({ ok: true, modo: config.modo, minimoKg: config.minimoKg });
+    res.json({
+      ok: true,
+      modo: config.modo,
+      minimoKg: config.minimoKg,
+      ia: config.ia.ligada ? config.ia.modelo : 'desligada',
+      temChaveIA: !!config.ia.chave,
+    });
   } catch (erro) {
     res.status(500).json({ ok: false, erro: erro.message });
   }

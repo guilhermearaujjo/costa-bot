@@ -185,6 +185,17 @@ export function extrairQuantidadeKg(texto) {
 // Maquina de estados
 // ---------------------------------------------------------------
 
+// A IA fala o vocabulario dela ("cola"/"humano"/"outro"); a regra fala o dela.
+// Esta funcao e a fronteira entre os dois, para o resto do fluxo nao precisar
+// saber que existe IA.
+function traduzirIntencao(leitura) {
+  if (!leitura) return null;
+  if (leitura.intencao === 'humano') return 'humano';
+  if (leitura.intencao === 'outro') return INTERESSES.OUTRO;
+  if (leitura.intencao === 'cola') return 'cola';
+  return null;
+}
+
 export function processar({
   estado,
   tentativas = 0,
@@ -194,6 +205,7 @@ export function processar({
   minimoKg,
   linkBastao11,
   linkBastao74,
+  leitura = null, // o que a IA entendeu, ou null quando ela nao foi usada
 }) {
   if (estado === ESTADOS.ENCERRADO || estado === ESTADOS.IGNORADO) {
     return {
@@ -278,9 +290,24 @@ export function processar({
   const resolver = (kg, produto) =>
     kg >= minimoKg ? qualificar(kg, produto) : resolverAbaixo(kg, produto);
 
-  const intencao = detectarIntencao(texto);
-  const produtoDito = detectarProduto(texto) || interesse;
-  const kgDito = ehRespostaDeMenu(texto) ? null : extrairQuantidadeKg(texto);
+  // A regra fala primeiro. A leitura da IA so entra onde a regra nao soube
+  // responder - nunca por cima dela. Se o regex achou 500 kg na frase, e 500,
+  // independente do que o modelo tenha achado.
+  const intencaoRegra = detectarIntencao(texto);
+  const produtoRegra = detectarProduto(texto);
+  const kgRegra = ehRespostaDeMenu(texto) ? null : extrairQuantidadeKg(texto);
+
+  const intencao =
+    intencaoRegra !== 'desconhecida' ? intencaoRegra : traduzirIntencao(leitura) || intencaoRegra;
+
+  const produtoDito = produtoRegra || leitura?.produto || interesse;
+
+  // Resposta de menu ("9") nunca vira quantidade, nem pela IA.
+  const kgDito = ehRespostaDeMenu(texto)
+    ? null
+    : kgRegra !== null
+      ? kgRegra
+      : (leitura?.quantidadeKg ?? null);
 
   if (intencao === 'humano') return pedirHumano('pediu_atendente');
 
