@@ -62,6 +62,17 @@ create table if not exists contatos_liberados (
   criado_em     timestamptz not null default now()
 );
 
+-- O que a Costa sabe e o bot pode dizer: preco, prazo, bitola, forma de
+-- pagamento, o que for. Escrito por eles no painel, nao por nos no codigo.
+-- Guardamos versao por versao, nunca sobrescrevendo: se alguem apagar algo
+-- importante sem querer, da para voltar.
+create table if not exists conhecimento (
+  id         serial primary key,
+  texto      text        not null,
+  autor      text,
+  criado_em  timestamptz not null default now()
+);
+
 -- IDs das mensagens que o proprio bot enviou.
 -- Serve para distinguir "o bot falou" de "a Eliana falou".
 create table if not exists mensagens_bot (
@@ -197,6 +208,41 @@ export async function removerLiberacao(identificadores) {
     [ids],
   );
   return rowCount;
+}
+
+// O conhecimento e lido a cada mensagem, entao fica em memoria. Salvar
+// derruba o cache; nao existe outro caminho de escrita.
+let cacheConhecimento = null;
+
+export async function lerConhecimento() {
+  if (cacheConhecimento !== null) return cacheConhecimento;
+  const { rows } = await pool.query(
+    'select texto, autor, criado_em from conhecimento order by id desc limit 1',
+  );
+  cacheConhecimento = rows[0] || { texto: '', autor: null, criado_em: null };
+  return cacheConhecimento;
+}
+
+export async function salvarConhecimento(texto, autor = null) {
+  const { rows } = await pool.query(
+    'insert into conhecimento (texto, autor) values ($1, $2) returning texto, autor, criado_em',
+    [texto, autor],
+  );
+  cacheConhecimento = rows[0];
+  return rows[0];
+}
+
+export async function historicoConhecimento(limite = 20) {
+  const { rows } = await pool.query(
+    'select id, autor, criado_em, length(texto) as tamanho from conhecimento order by id desc limit $1',
+    [limite],
+  );
+  return rows;
+}
+
+export async function versaoDoConhecimento(id) {
+  const { rows } = await pool.query('select texto, autor, criado_em from conhecimento where id = $1', [id]);
+  return rows[0] || null;
 }
 
 export async function listarLiberados() {

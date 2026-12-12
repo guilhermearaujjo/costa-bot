@@ -200,5 +200,106 @@ console.log('\n-- o minimo e do codigo, nao do modelo --');
   ok('com a IA desligada o fluxo roda igual', d.resposta !== null);
 }
 
+
+console.log('\n-- o bot so pode dizer numero que alguem escreveu --');
+
+const { numerosConferem, numerosDe } = await import('../src/ia.js');
+
+const CONHECIMENTO = `Granulado: R$ 32,00 por kg (minimo 25 kg)
+Bastao 11mm: R$ 38,00 por kg
+Entrega em 5 a 10 dias uteis`;
+
+ok('numero que esta nas informacoes passa',
+  numerosConferem('O granulado sai a R$ 32,00 por kg.', CONHECIMENTO));
+
+ok('numero inventado e barrado',
+  numerosConferem('O granulado sai a R$ 27,50 por kg.', CONHECIMENTO) === false);
+
+ok('prazo inventado e barrado',
+  numerosConferem('Entregamos em 2 dias uteis.', CONHECIMENTO) === false);
+
+ok('prazo que esta escrito passa',
+  numerosConferem('Entregamos em 5 a 10 dias uteis.', CONHECIMENTO));
+
+ok('resposta sem numero nenhum passa',
+  numerosConferem('Sim, emitimos nota fiscal para todo pedido.', CONHECIMENTO));
+
+ok('numero dito pelo proprio cliente passa',
+  numerosConferem('Para 500 kg conseguimos condicao especial.', CONHECIMENTO, 'preciso de 500 kg'));
+
+ok('sem conhecimento nenhum, qualquer numero e barrado',
+  numerosConferem('Custa R$ 30,00.', '') === false);
+
+ok('le numeros com milhar e decimal',
+  JSON.stringify(numerosDe('R$ 1.250,00 e 25 kg')) === JSON.stringify(['1.250,00', '25']));
+
+console.log('\n-- a resposta so sai com conhecimento cadastrado --');
+
+{
+  const r = await lerMensagem({
+    texto: 'quanto custa o granulado?',
+    chave: 'teste',
+    conhecimento: '',
+    buscar: groqFalso({ intencao: 'cola', produto: 'granulado', quantidade_kg: null, confianca: 'alta', resposta: 'Custa R$ 32,00 o kg.' }),
+  });
+  ok('sem informacoes cadastradas, a resposta e descartada', r.resposta === null);
+  ok('e o motivo fica registrado', r.respostaDescartada === 'sem informacoes cadastradas');
+}
+
+{
+  const r = await lerMensagem({
+    texto: 'quanto custa o granulado?',
+    chave: 'teste',
+    conhecimento: CONHECIMENTO,
+    buscar: groqFalso({ intencao: 'cola', produto: 'granulado', quantidade_kg: null, confianca: 'alta', resposta: 'O granulado sai a R$ 32,00 por kg.' }),
+  });
+  ok('com informacoes, a resposta passa', r.resposta === 'O granulado sai a R$ 32,00 por kg.');
+}
+
+{
+  const r = await lerMensagem({
+    texto: 'quanto custa o granulado?',
+    chave: 'teste',
+    conhecimento: CONHECIMENTO,
+    buscar: groqFalso({ intencao: 'cola', produto: 'granulado', quantidade_kg: null, confianca: 'alta', resposta: 'O granulado sai a R$ 19,90 por kg.' }),
+  });
+  ok('preco que nao esta nas informacoes e descartado', r.resposta === null);
+  ok('com o motivo certo', r.respostaDescartada === 'numero que nao esta nas informacoes');
+}
+
+{
+  const longa = 'Sim. ' + 'muito texto '.repeat(60);
+  const r = await lerMensagem({
+    texto: 'voces emitem nota?',
+    chave: 'teste',
+    conhecimento: CONHECIMENTO,
+    buscar: groqFalso({ intencao: 'cola', produto: null, quantidade_kg: null, confianca: 'alta', resposta: longa }),
+  });
+  ok('resposta longa demais e descartada', r.resposta === null && r.respostaDescartada === 'resposta longa demais');
+}
+
+console.log('\n-- a resposta nao muda o rumo da conversa --');
+
+{
+  const d = processar({
+    ...base,
+    estado: ESTADOS.NOVO,
+    texto: 'quanto custa o granulado?',
+    leitura: { intencao: 'cola', produto: 'granulado', quantidadeKg: null, resposta: 'O granulado sai a R$ 32,00 por kg.' },
+  });
+  ok('o fluxo continua pedindo a quantidade', d.motivo === 'saudacao_pedindo_quantidade');
+  ok('e a resposta da IA nao entra no texto do fluxo', !d.resposta.includes('32,00'));
+}
+
+{
+  const d = processar({
+    ...base,
+    estado: ESTADOS.AGUARDANDO_QTD,
+    texto: 'quanto custa? quero 20 kg de bastao',
+    leitura: { intencao: 'cola', produto: 'bastao', quantidadeKg: 20, resposta: 'Bastao 11mm sai a R$ 38,00 por kg.' },
+  });
+  ok('20 kg continua indo para a loja, com ou sem resposta', d.motivo === 'bastao_abaixo_do_minimo');
+}
+
 console.log(`\n${passaram} passaram, ${falharam} falharam`);
 if (falharam) process.exit(1);

@@ -15,6 +15,7 @@
 import { processar, ESTADOS } from './fluxo.js';
 import { lerMensagem } from './ia.js';
 import { config } from './config.js';
+import { lerConhecimento } from './db.js';
 
 const SESSOES = new Map();
 const VALIDADE_MS = 2 * 60 * 60 * 1000;
@@ -66,9 +67,11 @@ export function instalarRotasDeSimulacao(app, exigirAdmin) {
     let msIA = null;
     if (config.ia.ligada && config.ia.chave) {
       const t = Date.now();
+      const { texto: conhecimento } = await lerConhecimento();
       leitura = await lerMensagem({
         texto,
         chave: config.ia.chave,
+        conhecimento,
         modelo: config.ia.modelo,
         timeoutMs: config.ia.timeoutMs,
       });
@@ -91,6 +94,13 @@ export function instalarRotasDeSimulacao(app, exigirAdmin) {
     s.tentativas = d.tentativas;
     s.interesse = d.interesse;
     s.quantidadeKg = d.quantidadeKg;
+
+    // Mesma emenda que o WhatsApp faz: a resposta da duvida vem antes do que
+    // o fluxo decidiu, nunca no lugar.
+    if (leitura?.resposta && d.resposta) {
+      d.resposta = `${leitura.resposta}\n\n${d.resposta}`;
+      d.motivo = `${d.motivo}+resposta_ia`;
+    }
 
     res.json({
       resposta: d.resposta,

@@ -17,6 +17,10 @@ import {
   congelarIdentificadores,
   estaCongelado,
   estaLiberado,
+  lerConhecimento,
+  salvarConhecimento,
+  historicoConhecimento,
+  versaoDoConhecimento,
   liberarIdentificadores,
   removerLiberacao,
   listarLiberados,
@@ -40,6 +44,7 @@ import {
 import { processar, ESTADOS } from './fluxo.js';
 import { instalarRotasDeConexao } from './conectar.js';
 import { instalarRotasDeSimulacao } from './simulador.js';
+import { instalarRotasDoPainel } from './painel.js';
 import { momentoDaMensagem, ehMensagemVelha } from './tempo.js';
 import { lerMensagem } from './ia.js';
 import { criarAgrupador } from './agrupador.js';
@@ -279,16 +284,18 @@ async function responderAoBalde({ texto, partes, contexto: msg }) {
   let leitura = null;
   if (config.ia.ligada && config.ia.chave) {
     const comecou = Date.now();
+    const { texto: conhecimento } = await lerConhecimento();
     leitura = await lerMensagem({
       texto,
       chave: config.ia.chave,
+      conhecimento,
       modelo: config.ia.modelo,
       timeoutMs: config.ia.timeoutMs,
     });
     const ms = Date.now() - comecou;
     console.log(
       leitura
-        ? `[ia] ${msg.telefone} | ${leitura.intencao}/${leitura.produto ?? '-'}/${leitura.quantidadeKg ?? '-'} em ${ms}ms`
+        ? `[ia] ${msg.telefone} | ${leitura.intencao}/${leitura.produto ?? '-'}/${leitura.quantidadeKg ?? '-'}${leitura.resposta ? ' +resposta' : ''}${leitura.respostaDescartada ? ' (descartada: ' + leitura.respostaDescartada + ')' : ''} em ${ms}ms`
         : `[ia] ${msg.telefone} | sem leitura em ${ms}ms, seguindo por regra`,
     );
   }
@@ -304,6 +311,13 @@ async function responderAoBalde({ texto, partes, contexto: msg }) {
     linkBastao74: config.linkBastao74,
     leitura,
   });
+
+  // A resposta da IA entra ANTES do que o fluxo decidiu, nunca no lugar.
+  // Ela responde a duvida; o fluxo continua conduzindo a conversa.
+  if (leitura?.resposta && decisao.resposta) {
+    decisao.resposta = `${leitura.resposta}\n\n${decisao.resposta}`;
+    decisao.motivo = `${decisao.motivo}+resposta_ia`;
+  }
 
   const vaiEnviar = !!decisao.resposta && podeEnviar(msg.telefone);
 
@@ -358,6 +372,7 @@ function exigirAdmin(req, res, next) {
 
 instalarRotasDeConexao(app, exigirAdmin);
 instalarRotasDeSimulacao(app, exigirAdmin);
+instalarRotasDoPainel(app, exigirAdmin);
 
 app.get('/saude', async (_req, res) => {
   try {

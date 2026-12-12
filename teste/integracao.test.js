@@ -168,7 +168,7 @@ async function limparBanco() {
   const pool = new pg.Pool({ connectionString: DATABASE_URL });
   await pool.query(`
     drop table if exists eventos, leads, mensagens_bot, contatos,
-                         contatos_congelados, contatos_liberados cascade;
+                         contatos_congelados, contatos_liberados, conhecimento cascade;
   `);
   await pool.end();
 }
@@ -551,6 +551,67 @@ async function principal() {
   await teste('a pagina do simulador exige token', async () => {
     const boa = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=${ADMIN}`);
     const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/simular?token=errado`);
+    assert.equal(boa.status, 200);
+    assert.equal(ma.status, 404);
+  });
+
+  // -------------------------------------------------------------
+  // Painel de informacoes: o cliente escreve o que o bot pode dizer.
+  // -------------------------------------------------------------
+  console.log('\n-- painel de informacoes --');
+
+  await teste('comeca vazio', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`);
+    const d = await r.json();
+    assert.equal(d.texto, '');
+  });
+
+  await teste('salva e devolve o que foi escrito', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto: 'Granulado: R$ 32,00 por kg', autor: 'Anderson' }),
+    });
+    assert.equal((await r.json()).ok, true);
+
+    const lido = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`,
+    ).then((x) => x.json());
+    assert.equal(lido.texto, 'Granulado: R$ 32,00 por kg');
+    assert.equal(lido.autor, 'Anderson');
+  });
+
+  await teste('guarda versao anterior em vez de sobrescrever', async () => {
+    await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto: 'Granulado: R$ 35,00 por kg', autor: 'Eliana' }),
+    });
+    const d = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`,
+    ).then((x) => x.json());
+    assert.equal(d.texto, 'Granulado: R$ 35,00 por kg');
+    assert.ok(d.historico.length >= 2, 'nao guardou o historico');
+
+    const anterior = d.historico[1];
+    const v = await fetch(
+      `http://127.0.0.1:${PORTA_BOT}/painel/conhecimento/${anterior.id}?token=${ADMIN}`,
+    ).then((x) => x.json());
+    assert.match(v.texto, /32,00/, 'a versao antiga se perdeu');
+  });
+
+  await teste('recusa texto gigante', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel/conhecimento?token=${ADMIN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto: 'x'.repeat(20001) }),
+    });
+    assert.equal(r.status, 400);
+  });
+
+  await teste('o painel exige token', async () => {
+    const boa = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel?token=${ADMIN}`);
+    const ma = await fetch(`http://127.0.0.1:${PORTA_BOT}/painel?token=errado`);
     assert.equal(boa.status, 200);
     assert.equal(ma.status, 404);
   });
